@@ -49,6 +49,13 @@ class Unanswered(BaseModel):
     items: list[UnansweredItem]
 
 
+class UnansweredGroup(BaseModel):
+    question: str
+    count: int
+    users: int
+    last_at: str
+
+
 class ManualFeedback(BaseModel):
     manual_name: str
     good: int

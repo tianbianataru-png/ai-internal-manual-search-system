@@ -514,6 +514,15 @@ async function loadFeedback() {
       li.append(main);
       ul.append(li);
     }
+    const groups = await api("/api/feedback/unanswered/grouped");
+    const gBody = $("ung-list");
+    gBody.replaceChildren();
+    $("ung-empty").hidden = groups.length > 0;
+    for (const g of groups) {
+      const tr = el("tr");
+      tr.append(el("td", "", g.question), el("td", "", String(g.count)), el("td", "", String(g.users)), el("td", "", g.last_at));
+      gBody.append(tr);
+    }
     const un = await api("/api/feedback/unanswered");
     $("fb-un-title").textContent = `回答できなかった質問(資料が見つからなかったもの・新しい順・全${un.total}件)`;
     const unUl = $("fb-un");
@@ -544,6 +553,8 @@ $("audit-action").addEventListener("change", () => loadAudit(true));
 $("backup-download").addEventListener("click", () => {
   window.location.href = "/api/backup/download";
 });
+$("un-csv").addEventListener("click", () => { window.location.href = "/api/feedback/unanswered/export.csv"; });
+$("un-evalset").addEventListener("click", () => { window.location.href = "/api/feedback/unanswered/eval-set.json"; });
 $("audit-csv").addEventListener("click", () => {
   const action = $("audit-action").value;
   window.location.href = "/api/audit/export.csv" + (action ? `?action=${encodeURIComponent(action)}` : ""); // 現在の絞り込みで出力

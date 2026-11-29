@@ -136,6 +136,17 @@
         <h3>「役に立たなかった」と評価された回答(新しい順)</h3>
         <ul id="fb-bad" class="history"></ul>
         <p id="fb-empty" class="hint" hidden>「役に立たなかった」と評価された回答はありません。</p>
+        <h3>よく聞かれているのに答えられていない質問(同じ質問をまとめて・回数の多い順)</h3>
+        <p class="hint">回数の多い質問ほど、マニュアルに情報を足す優先度が高いものです。</p>
+        <div class="row">
+          <button type="button" id="un-csv">CSVでダウンロード</button>
+          <button type="button" id="un-evalset">検索評価用の評価セットをダウンロード</button>
+        </div>
+        <table>
+          <thead><tr><th>質問</th><th>回数</th><th>聞いた人数</th><th>最後に聞かれた日時</th></tr></thead>
+          <tbody id="ung-list"></tbody>
+        </table>
+        <p id="ung-empty" class="hint" hidden>回答できなかった質問はありません。</p>
         <h3 id="fb-un-title">回答できなかった質問(資料が見つからなかったもの・新しい順)</h3>
         <ul id="fb-un" class="history"></ul>
         <p id="fb-un-empty" class="hint" hidden>回答できなかった質問はありません。</p>

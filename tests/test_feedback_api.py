@@ -196,3 +196,35 @@ def test_manual_usage_counts_citations_admin_only(env):
     assert rows["unused.pdf"]["total"] == 0 and rows["unused.pdf"]["last_cited_at"] is None
     order = [r["manual_name"] for r in admin.get("/api/feedback/manual-usage").json()]
     assert order[0] == "unused.pdf"  # 使われていないものが先頭
+
+
+def test_unanswered_grouped_counts_same_question_most_asked_first(env):
+    from app.services.qa_service import NOT_FOUND
+
+    admin = make_client("boss", "admin")
+    taro = make_client("taro", "user")
+    _insert(_uid(taro), "経費精算の期限は?", NOT_FOUND)
+    _insert(_uid(admin), "経費精算の期限は?", NOT_FOUND)
+    _insert(_uid(taro), "経費精算の期限は?  ", NOT_FOUND)  # 空白の違いは同じ質問
+    _insert(_uid(taro), "ＸＲ-200の交換", NOT_FOUND)
+    _insert(_uid(taro), "xr-200の交換", NOT_FOUND)  # 全角/半角・大小文字の違いは同じ質問
+    _insert(_uid(taro), "別の質問", NOT_FOUND)
+    _insert(_uid(taro), "答えられた質問", "有給は6か月後です")
+    assert taro.get("/api/feedback/unanswered/grouped").status_code == 403
+    body = admin.get("/api/feedback/unanswered/grouped").json()
+    assert [(g["count"], g["users"]) for g in body] == [(3, 2), (2, 1), (1, 1)]
+    assert body[0]["question"].startswith("経費精算") and body[2]["question"] == "別の質問"
+
+
+def test_unanswered_exports_admin_only(env):
+    from app.services.qa_service import NOT_FOUND
+
+    admin = make_client("boss", "admin")
+    taro = make_client("taro", "user")
+    _insert(_uid(taro), "=SUM(A1)を教えて", NOT_FOUND)
+    for path in ("export.csv", "eval-set.json"):
+        assert taro.get(f"/api/feedback/unanswered/{path}").status_code == 403
+    csv_body = admin.get("/api/feedback/unanswered/export.csv").content.decode("utf-8-sig")
+    assert "質問,回数" in csv_body and "'=SUM(A1)を教えて" in csv_body  # 数式インジェクション対策
+    cases = admin.get("/api/feedback/unanswered/eval-set.json").json()
+    assert cases[0]["question"] == "=SUM(A1)を教えて" and len(cases[0]["expect"]) == 1

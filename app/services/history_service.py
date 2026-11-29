@@ -145,6 +145,33 @@ def unanswered(limit: int = 50) -> dict:
     return {"total": total, "items": [dict(r) for r in rows]}
 
 
+def unanswered_grouped(limit: int = 100) -> list[dict]:
+    """管理者向け。回答できなかった質問を、同じ質問(全角半角・大文字小文字・空白の違いは同じとみなす)ごとにまとめ、
+    聞かれた回数の多い順に返す。何度も聞かれているのに答えられていない質問=優先して補う内容。
+    {question(最後に聞かれた表記), count, users(聞いた人の数), last_at}。"""
+    import unicodedata
+    from app.services.qa_service import NOT_FOUND  # 循環import回避のため関数内で読み込む
+
+    with get_connection() as conn:
+        rows = conn.execute(
+            "SELECT question, user_id, created_at FROM chat_history WHERE answer = ? ORDER BY id DESC LIMIT 5000",
+            (NOT_FOUND,),
+        ).fetchall()
+    groups: dict[str, dict] = {}
+    for r in rows:  # 新しい順なので、最初に見た表記・日時が「最後に聞かれたもの」
+        key = " ".join(unicodedata.normalize("NFKC", r["question"]).lower().split())
+        g = groups.setdefault(key, {"question": r["question"], "count": 0, "_users": set(), "last_at": r["created_at"]})
+        g["count"] += 1
+        g["_users"].add(r["user_id"])
+    result = [
+        {"question": g["question"], "count": g["count"], "users": len(g["_users"]), "last_at": g["last_at"]}
+        for g in groups.values()
+    ]
+    result.sort(key=lambda x: x["last_at"], reverse=True)  # 同数なら新しい方を先に(次の安定ソートで順序が保たれる)
+    result.sort(key=lambda x: (-x["count"], -x["users"]))
+    return result[:limit]
+
+
 def usage(days: int = 14) -> dict:
     """管理者向けの利用状況。質問数(全体・直近7日/30日)、直近30日の利用者数・回答できなかった数、日別、質問の多いユーザー。"""
     from app.services.qa_service import NOT_FOUND  # 循環import回避のため関数内で読み込む
