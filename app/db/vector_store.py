@@ -123,6 +123,18 @@ def search(
     ]
 
 
+def get_all(manual_id: int | None = None, manual_ids: list[int] | None = None) -> list[dict]:
+    """条件に合うチャンクの文章と出典情報をすべて返す(キーワード検索用)。"""
+    conds = []
+    if manual_id is not None:
+        conds.append({"manual_id": manual_id})
+    if manual_ids is not None:
+        conds.append({"manual_id": {"$in": manual_ids}})
+    where = None if not conds else conds[0] if len(conds) == 1 else {"$and": conds}
+    res = get_collection().get(where=where, include=["documents", "metadatas"])
+    return [{"text": d, "metadata": m} for d, m in zip(res["documents"], res["metadatas"])]
+
+
 def delete_manual(manual_id: int) -> None:
     """マニュアル1件分のチャンクをすべて削除する。"""
     get_collection().delete(where={"manual_id": manual_id})
