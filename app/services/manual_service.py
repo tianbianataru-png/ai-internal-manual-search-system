@@ -51,6 +51,12 @@ def _row_to_dict(row: sqlite3.Row) -> dict:
     return d
 
 
+def embedding_input(display_name: str, text: str) -> str:
+    """ベクトル化に使う文章。ファイル名(拡張子なし)を前に付けて、どの資料の話かを検索に反映させる。
+    保存する本文・出典の表示は元の文章のまま(ベクトル化にだけ使う)。"""
+    return f"【{Path(display_name).stem}】\n{text}"
+
+
 def _chunk_and_embed(stored: Path, display_name: str) -> tuple[list[str], list[list[float]], list[dict]]:
     """ファイルを解析して分割し、ベクトル化する。(texts, embeddings, metadatas) を返す。"""
     chunks = split_sections(parse_file(stored))
@@ -61,7 +67,29 @@ def _chunk_and_embed(stored: Path, display_name: str) -> tuple[list[str], list[l
         if c.page is not None:  # Chroma は None を保存できない
             m["page"] = c.page
         metas.append(m)
-    return texts, embed_texts(texts), metas
+    return texts, embed_texts([embedding_input(display_name, t) for t in texts]), metas
+
+
+def reindex_all() -> list[dict]:
+    """登録済み(ready)の全マニュアルを、今の方式で作り直す。元ファイルから再解析・再ベクトル化する(OpenAIの料金がかかる)。
+    1件ごとに差し替えるので、失敗したマニュアルは元のまま残る。戻り値は [{id, filename, ok, message}]。"""
+    with get_connection() as conn:
+        rows = conn.execute(
+            "SELECT id, user_id, filename, stored_path FROM manuals WHERE status='ready' ORDER BY id"
+        ).fetchall()
+    results = []
+    for r in rows:
+        try:
+            texts, embeddings, metas = _chunk_and_embed(Path(r["stored_path"]), r["filename"])
+            if not texts:
+                raise ParseError("文章を取り出せませんでした。")
+            vector_store.replace_chunks(r["id"], r["user_id"], texts, embeddings, metas)
+            with get_connection() as conn:
+                conn.execute("UPDATE manuals SET chunk_count=? WHERE id=?", (len(texts), r["id"]))
+            results.append({"id": r["id"], "filename": r["filename"], "ok": True, "message": f"{len(texts)}件"})
+        except Exception as e:  # noqa: BLE001 - 1件の失敗で全体を止めない
+            results.append({"id": r["id"], "filename": r["filename"], "ok": False, "message": str(e) or type(e).__name__})
+    return results
 
 
 def register_manual(filename: str, data: bytes, user_id: int, category: str = "") -> dict:

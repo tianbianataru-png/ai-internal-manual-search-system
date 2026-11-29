@@ -41,7 +41,8 @@ def keyword_search(query: str, docs: list[dict], top_k: int = CANDIDATES) -> lis
     q_tokens = set(tokenize(query))
     if not q_tokens or not docs:
         return []
-    doc_tokens = [Counter(tokenize(d["text"])) for d in docs]
+    # ファイル名も検索対象に含める(「就業規則の有給は?」のように資料名で探す質問のため)
+    doc_tokens = [Counter(tokenize(f"{d['metadata'].get('filename', '')} {d['text']}")) for d in docs]
     lengths = [sum(c.values()) for c in doc_tokens]
     avg_len = (sum(lengths) / len(docs)) or 1.0
     n = len(docs)
