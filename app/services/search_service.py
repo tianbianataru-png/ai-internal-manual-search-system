@@ -47,7 +47,8 @@ def keyword_search(query: str, docs: list[dict], top_k: int = CANDIDATES) -> lis
     n = len(docs)
     idf = {}
     for t in q_tokens:
-        df = sum(1 for c in doc_tokens if t in c)
+        # どの文章にも無い語は、言い回しの違いにすぎないので「珍しい語」として重く扱わない(df=1扱い)
+        df = max(1, sum(1 for c in doc_tokens if t in c))
         idf[t] = math.log(1 + (n - df + 0.5) / (df + 0.5))
     total_idf = sum(idf.values()) or 1.0
 

@@ -72,6 +72,17 @@ python -m app.restore_backup backup-20261128-120000.zip
 pytest
 ```
 
+## 検索精度の評価
+
+「質問」と「正解に含まれるべき文言」の評価セットで、検索方式(ベクトルのみ・キーワードのみ・ハイブリッド)と距離しきい値ごとの精度を比べます。設定(`MAX_DISTANCE` など)や検索の変更前後の比較に使います。
+
+```powershell
+copy docs\eval_set.example.json my_eval.json   # 自分のマニュアルに合わせて書き換える
+python -m app.eval_search my_eval.json
+```
+
+登録済みのマニュアルに対して検索だけを行います(質問のベクトル化の料金が少しかかり、回答は生成しません)。`expect` が空の質問は「資料にない質問」で、何も返らなければ正解です。形式の詳細は `app/services/search_eval.py` の冒頭を見てください。
+
 ## 注意
 - `.env` と `data/` は Git に含めません(秘密情報・個人データのため)。
 - HTTPS で公開する場合は `.env` の `COOKIE_SECURE=true` を設定してください(Dockerでの公開手順は docs/deploy.md)。
