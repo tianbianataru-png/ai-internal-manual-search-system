@@ -129,3 +129,27 @@ def test_init_db_adds_category_column_to_old_database(tmp_path, monkeypatch):
     database.init_db()
     with database.get_connection() as c:
         assert c.execute("SELECT category FROM manuals").fetchone()["category"] == ""
+
+
+def _pdf_bytes() -> bytes:
+    import pymupdf
+
+    doc = pymupdf.open()
+    doc.new_page().insert_text((72, 72), "Hello manual")
+    data = doc.tobytes()
+    doc.close()
+    return data
+
+
+def test_inline_opens_pdf_in_browser_but_other_types_download(client):
+    pdf = _pdf_bytes()
+    pid = _upload(client, name="規程.pdf", content=pdf).json()["id"]
+    r = client.get(f"/api/manuals/{pid}/file?inline=true")
+    assert r.status_code == 200 and r.content == pdf
+    assert r.headers["content-type"].startswith("application/pdf")
+    assert r.headers["content-disposition"].lower().startswith("inline")
+    assert r.headers["x-content-type-options"] == "nosniff"
+    assert client.get(f"/api/manuals/{pid}/file").headers["content-disposition"].lower().startswith("attachment")  # 指定なしは従来どおりダウンロード
+
+    tid = _upload(client, name="memo.txt").json()["id"]  # PDF以外は inline を指定してもダウンロード
+    assert client.get(f"/api/manuals/{tid}/file?inline=true").headers["content-disposition"].lower().startswith("attachment")

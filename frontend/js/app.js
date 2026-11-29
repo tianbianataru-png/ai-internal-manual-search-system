@@ -44,9 +44,18 @@ function renderSources(ul, sources) {
     const label = s.page != null ? `${s.manual_name}(p.${s.page})` : s.manual_name;
     li.append(el("div", "src-name", s.ref != null ? `[${s.ref}] ${label}` : label));
     if (s.manual_id != null) {
+      const links = el("div", "src-links");
+      if (/\.pdf$/i.test(s.manual_name || "")) {  // PDFは、ダウンロードせずその場で該当ページを開ける
+        const open = el("a", "src-dl", s.page != null ? `原文を開く(p.${s.page})` : "原文を開く");
+        open.href = `/api/manuals/${s.manual_id}/file?inline=true${s.page != null ? `#page=${s.page}` : ""}`;
+        open.target = "_blank";
+        open.rel = "noopener";
+        links.append(open);
+      }
       const a = el("a", "src-dl", "元のファイルをダウンロード");
       a.href = `/api/manuals/${s.manual_id}/file`;
-      li.append(a);
+      links.append(a);
+      li.append(links);
     }
     li.append(el("div", "src-text", s.text));
     ul.append(li);

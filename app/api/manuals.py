@@ -59,12 +59,16 @@ def list_manuals():
 
 
 @router.get("/{manual_id}/file", dependencies=[Depends(get_current_user)])
-def download_manual(manual_id: int):
-    """登録されている元のファイルをダウンロードする(ログイン済みなら誰でも可。マニュアルは全員共通)。"""
+def download_manual(manual_id: int, inline: bool = False):
+    """登録されている元のファイルを返す(ログイン済みなら誰でも可。マニュアルは全員共通)。
+    inline=true で PDF はダウンロードせずブラウザの中で開く(URLの末尾に #page=3 を付けるとそのページが開く)。PDF以外は常にダウンロード。"""
     try:
         path, name = manual_service.get_file(manual_id)
     except ManualError as e:
         raise _http(e)
+    if inline and path.suffix.lower() == ".pdf":
+        return FileResponse(path, filename=name, media_type="application/pdf", content_disposition_type="inline",
+                            headers={"X-Content-Type-Options": "nosniff"})
     return FileResponse(path, filename=name)
 
 
