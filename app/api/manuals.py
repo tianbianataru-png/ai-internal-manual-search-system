@@ -1,4 +1,5 @@
 from fastapi import APIRouter, Depends, Form, HTTPException, Request, UploadFile
+from fastapi.concurrency import run_in_threadpool
 from fastapi.responses import FileResponse
 
 from app.api.deps import get_current_user, require_admin
@@ -22,7 +23,8 @@ async def upload_manual(
     s = get_settings()
     data = await file.read(s.max_upload_mb * 1024 * 1024 + 1)  # 上限+1バイトまでしか読まない
     try:
-        manual = manual_service.register_manual(file.filename or "", data, admin["id"], category)
+        # OCRなどで時間がかかることがあるので、他の人のリクエストを止めないよう別スレッドで実行する
+        manual = await run_in_threadpool(manual_service.register_manual, file.filename or "", data, admin["id"], category)
     except ManualError as e:
         raise _http(e)
     audit_service.record("manual_upload", request, user=admin, detail=manual["filename"])
@@ -35,7 +37,8 @@ async def update_manual(manual_id: int, file: UploadFile, request: Request, admi
     s = get_settings()
     data = await file.read(s.max_upload_mb * 1024 * 1024 + 1)
     try:
-        manual, old_name = manual_service.update_manual(manual_id, file.filename or "", data, admin["id"])
+        manual, old_name = await run_in_threadpool(
+            manual_service.update_manual, manual_id, file.filename or "", data, admin["id"])
     except ManualError as e:
         raise _http(e)
     detail = manual["filename"] if old_name == manual["filename"] else f"{old_name} → {manual['filename']}"

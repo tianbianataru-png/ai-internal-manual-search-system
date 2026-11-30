@@ -8,6 +8,7 @@ from app.config import get_settings
 from app.db import vector_store
 from app.db.database import get_connection
 from app.parsers import ParseError, parse_file
+from app.services import ocr
 from app.services.embedding import EmbeddingError, embed_texts
 
 
@@ -59,7 +60,8 @@ def embedding_input(display_name: str, text: str) -> str:
 
 def _chunk_and_embed(stored: Path, display_name: str) -> tuple[list[str], list[list[float]], list[dict]]:
     """ファイルを解析して分割し、ベクトル化する。(texts, embeddings, metadatas) を返す。"""
-    chunks = split_sections(parse_file(stored))
+    sections = parse_file(stored, ocr_page=ocr.get_ocr(), max_ocr_pages=get_settings().ocr_max_pages)
+    chunks = split_sections(sections)
     texts = [c.text for c in chunks]
     metas = []
     for c in chunks:

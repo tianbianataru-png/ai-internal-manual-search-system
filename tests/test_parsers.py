@@ -47,3 +47,44 @@ def test_errors(tmp_path):
     for f in (empty, bad, other):
         with pytest.raises(ParseError):
             parse_file(f)
+
+
+def _scan_pdf(tmp_path, pages):
+    """pages: 各ページの文字(None なら文字の無い=スキャン相当のページ)。"""
+    p = tmp_path / "scan.pdf"
+    doc = pymupdf.open()
+    for t in pages:
+        pg = doc.new_page()
+        if t:
+            pg.insert_text((72, 72), t)
+    doc.save(p)
+    return p
+
+
+def test_scanned_pdf_without_ocr_explains(tmp_path):
+    with pytest.raises(ParseError, match="OCR"):
+        parse_file(_scan_pdf(tmp_path, [None]))
+
+
+def test_scanned_pages_are_read_by_ocr_and_keep_page_numbers(tmp_path):
+    seen = []
+
+    def fake_ocr(png):
+        assert png[:8] == b"\x89PNG\r\n\x1a\n"  # 画像(PNG)が渡される
+        seen.append(png)
+        return "  スキャンの文字  "
+
+    secs = parse_file(_scan_pdf(tmp_path, ["text page", None, "text page 3", None]), ocr_page=fake_ocr)
+    assert [(s.page, s.text) for s in secs] == [
+        (1, "text page"), (2, "スキャンの文字"), (3, "text page 3"), (4, "スキャンの文字")
+    ]
+    assert len(seen) == 2  # 文字が取れたページはOCRしない
+
+
+def test_ocr_returning_nothing_is_an_error_and_page_limit(tmp_path):
+    with pytest.raises(ParseError, match="読み取れない"):
+        parse_file(_scan_pdf(tmp_path, [None]), ocr_page=lambda png: "")
+    calls = []
+    with pytest.raises(ParseError, match="上限"):
+        parse_file(_scan_pdf(tmp_path, [None, None, None]), ocr_page=lambda png: calls.append(1) or "x", max_ocr_pages=2)
+    assert calls == []  # 上限を超えるときはOCRを始めない(料金を使わない)
