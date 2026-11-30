@@ -88,3 +88,44 @@ def test_ocr_returning_nothing_is_an_error_and_page_limit(tmp_path):
     with pytest.raises(ParseError, match="上限"):
         parse_file(_scan_pdf(tmp_path, [None, None, None]), ocr_page=lambda png: calls.append(1) or "x", max_ocr_pages=2)
     assert calls == []  # 上限を超えるときはOCRを始めない(料金を使わない)
+
+
+def _docx_with_images(tmp_path, sizes, alpha=False):
+    from docx.shared import Inches
+
+    doc = Document()
+    doc.add_paragraph("本文です")
+    for i, (w, h) in enumerate(sizes):
+        pix = pymupdf.Pixmap(pymupdf.csRGB, pymupdf.IRect(0, 0, w, h), alpha)
+        pix.clear_with(40 * (i + 1))  # 画像ごとに中身を変える(重複扱いにならないように)
+        png = tmp_path / f"img{i}.png"
+        pix.save(str(png))
+        doc.add_picture(str(png), width=Inches(1))
+    path = tmp_path / "m.docx"
+    doc.save(str(path))
+    return path
+
+
+def test_docx_images_are_read_by_ocr_and_small_ones_skipped(tmp_path):
+    path = _docx_with_images(tmp_path, [(200, 200), (300, 150), (20, 20)])
+    got = []
+    secs = parse_file(path, ocr_page=lambda png: got.append(png) or f"画像の文字{len(got)}")
+    assert len(got) == 2  # 20x20のアイコンは対象外
+    assert "本文です" in secs[0].text and "画像の文字1" in secs[0].text and "画像の文字2" in secs[0].text
+    assert secs[0].page is None
+
+
+def test_docx_images_ignored_without_ocr(tmp_path):
+    path = _docx_with_images(tmp_path, [(200, 200)])
+    assert parse_file(path)[0].text == "本文です"
+
+
+def test_docx_image_limit(tmp_path):
+    path = _docx_with_images(tmp_path, [(200, 200), (210, 210), (220, 220)])
+    with pytest.raises(ParseError, match="上限"):
+        parse_file(path, ocr_page=lambda png: "x", max_ocr_pages=2)
+
+
+def test_docx_transparent_png_and_gray_image_are_read(tmp_path):
+    path = _docx_with_images(tmp_path, [(200, 200)], alpha=True)
+    assert "x" in parse_file(path, ocr_page=lambda png: "x")[0].text
