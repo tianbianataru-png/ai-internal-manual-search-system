@@ -61,6 +61,17 @@ CREATE TABLE IF NOT EXISTS audit_log (
     created_at TEXT NOT NULL DEFAULT (datetime('now', 'localtime'))
 );
 CREATE INDEX IF NOT EXISTS idx_audit_action ON audit_log(action, id);
+
+-- OpenAI APIの使用量(料金の目安の集計用)。1回のAPI呼び出しごとに1行
+CREATE TABLE IF NOT EXISTS api_usage (
+    id            INTEGER PRIMARY KEY AUTOINCREMENT,
+    kind          TEXT NOT NULL,              -- chat(回答) / embedding(ベクトル化) / ocr(画像の文字の読み取り)
+    model         TEXT NOT NULL DEFAULT '',
+    input_tokens  INTEGER NOT NULL DEFAULT 0,
+    output_tokens INTEGER NOT NULL DEFAULT 0,
+    created_at    TEXT NOT NULL DEFAULT (datetime('now', 'localtime'))
+);
+CREATE INDEX IF NOT EXISTS idx_api_usage_created ON api_usage(created_at);
 """
 
 

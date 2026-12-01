@@ -111,6 +111,18 @@
       </section>
 
       <section id="tab-feedback" class="panel" hidden>
+        <h3>OpenAIの利用料金の目安</h3>
+        <p id="cost-warn" class="hint audit-failed" hidden></p>
+        <div id="cost-stats" class="stats"></div>
+        <table>
+          <thead><tr><th>今月の内訳</th><th>呼び出し回数</th><th>入力トークン</th><th>出力トークン</th><th>料金の目安</th></tr></thead>
+          <tbody id="cost-kinds"></tbody>
+        </table>
+        <table>
+          <thead><tr><th>月</th><th>呼び出し回数</th><th>料金の目安</th></tr></thead>
+          <tbody id="cost-months"></tbody>
+        </table>
+        <p id="cost-note" class="hint"></p>
         <h3>利用状況</h3>
         <div id="us-stats" class="stats"></div>
         <table>

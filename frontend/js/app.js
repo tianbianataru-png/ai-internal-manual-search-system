@@ -471,6 +471,43 @@ async function loadUsage() {
   if (!u.top_users.length) top.append(el("li", "meta", "まだ質問がありません。"));
 }
 
+const yen = (n) => `約${Number(n).toLocaleString("ja-JP")}円`;
+
+async function loadCost() {
+  const c = await api("/api/feedback/cost");
+  const warn = $("cost-warn");
+  warn.hidden = !(c.over_budget || c.may_exceed_budget);
+  if (c.over_budget) warn.textContent = `今月の料金の目安が、予算(${c.budget_jpy.toLocaleString("ja-JP")}円)に達しています。`;
+  else if (c.may_exceed_budget) warn.textContent = `このペースだと、月末までに予算(${c.budget_jpy.toLocaleString("ja-JP")}円)を超える見込みです。`;
+  const stats = $("cost-stats");
+  stats.replaceChildren();
+  const items = [["今月の料金", yen(c.this_month.cost_jpy)], ["今月の月末までの見込み", yen(c.projected_jpy)],
+                 ["累計の料金", yen(c.overall.cost_jpy)]];
+  if (c.budget_jpy) items.push(["月の予算", `${c.budget_jpy.toLocaleString("ja-JP")}円`]);
+  for (const [label, value] of items) {
+    const box = el("div", "stat");
+    box.append(el("b", "", value), el("span", "meta", label));
+    stats.append(box);
+  }
+  const kinds = $("cost-kinds");
+  kinds.replaceChildren();
+  for (const k of c.this_month.by_kind) {
+    const tr = el("tr");
+    tr.append(el("td", "", k.label), el("td", "", String(k.calls)), el("td", "", k.input_tokens.toLocaleString("ja-JP")),
+              el("td", "", k.output_tokens.toLocaleString("ja-JP")), el("td", "", yen(k.cost_jpy)));
+    kinds.append(tr);
+  }
+  const months = $("cost-months");
+  months.replaceChildren();
+  for (const m of c.monthly) {
+    const tr = el("tr");
+    tr.append(el("td", "", m.month), el("td", "", String(m.calls)), el("td", "", yen(m.cost_jpy)));
+    months.append(tr);
+  }
+  if (!c.monthly.length) { const tr = el("tr"); tr.append(el("td", "meta", "まだ記録がありません。")); months.append(tr); }
+  $("cost-note").textContent = `記録したトークン数に設定の単価(1ドル=${c.usd_jpy}円で換算)を掛けた概算で、実際の請求額とは異なります。確定額はOpenAIの管理画面で確認してください。この機能を入れる前の分は含まれません。`;
+}
+
 async function loadManualUsage() {
   const rows = await api("/api/feedback/manual-usage");
   const tbody = $("mu-list");
@@ -489,6 +526,7 @@ async function loadManualUsage() {
 
 async function loadFeedback() {
   try {
+    await loadCost();
     await loadUsage();
     await loadManualUsage();
     const s = await api("/api/feedback/summary");

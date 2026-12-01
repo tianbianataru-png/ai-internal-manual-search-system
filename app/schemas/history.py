@@ -98,3 +98,37 @@ class ManualUsage(BaseModel):
     total: int  # 出典にされた回答の数(累計)
     last30: int  # 直近30日
     last_cited_at: str | None  # 最後に出典にされた日時(一度もなければ None)
+
+
+class UsageKind(BaseModel):
+    kind: str
+    label: str
+    calls: int
+    input_tokens: int
+    output_tokens: int
+    cost_usd: float
+    cost_jpy: int
+
+
+class CostTotal(BaseModel):
+    by_kind: list[UsageKind]
+    cost_usd: float
+    cost_jpy: int
+
+
+class MonthCost(BaseModel):
+    month: str
+    calls: int
+    cost_usd: float
+    cost_jpy: int
+
+
+class CostSummary(BaseModel):
+    this_month: CostTotal
+    overall: CostTotal
+    monthly: list[MonthCost]  # 新しい月が先
+    projected_jpy: int  # 今月の月末までの見込み(日割りの目安)
+    budget_jpy: int  # 0なら予算なし
+    over_budget: bool
+    may_exceed_budget: bool
+    usd_jpy: float

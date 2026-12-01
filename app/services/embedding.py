@@ -2,6 +2,7 @@
 from openai import OpenAI
 
 from app.config import get_settings
+from app.services import usage_service
 
 # 1回のAPI呼び出しで送る文章の最大数(上限対策)
 BATCH_SIZE = 100
@@ -28,6 +29,7 @@ def embed_texts(texts: list[str], client: OpenAI | None = None) -> list[list[flo
     try:
         for i in range(0, len(texts), BATCH_SIZE):
             res = client.embeddings.create(model=model, input=texts[i : i + BATCH_SIZE])
+            usage_service.record_from_response("embedding", model, getattr(res, "usage", None))
             vectors.extend(d.embedding for d in sorted(res.data, key=lambda d: d.index))
     except EmbeddingError:
         raise

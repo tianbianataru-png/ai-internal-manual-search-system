@@ -8,8 +8,8 @@ from fastapi.responses import Response
 
 from app.api.deps import require_admin
 from app.core.csv_util import cell as _cell
-from app.schemas.history import FeedbackSummary, ManualUsage, Unanswered, UnansweredGroup, Usage
-from app.services import history_service
+from app.schemas.history import CostSummary, FeedbackSummary, ManualUsage, Unanswered, UnansweredGroup, Usage
+from app.services import history_service, usage_service
 
 router = APIRouter(prefix="/api/feedback", tags=["feedback"], dependencies=[Depends(require_admin)])
 
@@ -66,3 +66,9 @@ def usage():
 def manual_usage():
     """マニュアルごとの利用状況(回答の出典にされた回数)。使われていないマニュアルの見直しに使う。"""
     return history_service.manual_usage()
+
+
+@router.get("/cost", response_model=CostSummary)
+def cost():
+    """OpenAI APIの料金の目安(今月・累計・月ごと。記録したトークン数 × .env の単価による概算)。"""
+    return usage_service.summary()

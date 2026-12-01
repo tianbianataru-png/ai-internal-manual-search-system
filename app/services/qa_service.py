@@ -7,7 +7,7 @@ from openai import OpenAI
 from app.config import get_settings
 from app.db import vector_store
 from app.db.database import get_connection
-from app.services import manual_service, search_service
+from app.services import manual_service, search_service, usage_service
 from app.services.embedding import EmbeddingError, embed_query
 
 TOP_K = 5
@@ -78,6 +78,7 @@ def _generate_answer(question: str, hits: list[dict], client: OpenAI | None = No
     client, model, messages = _build_request(question, hits, client, history)
     try:
         res = client.chat.completions.create(model=model, messages=messages)
+        usage_service.record_from_response("chat", model, getattr(res, "usage", None))
         answer = (res.choices[0].message.content or "").strip()
     except Exception as e:
         raise ChatError(f"回答の生成に失敗しました({type(e).__name__})。時間をおいて再度お試しください。") from e
@@ -91,8 +92,12 @@ def _generate_answer_stream(question: str, hits: list[dict], client: OpenAI | No
     client, model, messages = _build_request(question, hits, client, history)
     got = False
     try:
-        stream = client.chat.completions.create(model=model, messages=messages, stream=True)
+        # stream_options で、最後の断片に使用量(料金の目安用)を付けてもらう
+        stream = client.chat.completions.create(model=model, messages=messages, stream=True,
+                                                stream_options={"include_usage": True})
         for chunk in stream:
+            if getattr(chunk, "usage", None):
+                usage_service.record_from_response("chat", model, chunk.usage)
             if not chunk.choices:
                 continue
             delta = chunk.choices[0].delta.content

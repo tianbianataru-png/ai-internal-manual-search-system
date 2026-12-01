@@ -21,6 +21,15 @@ class Settings(BaseSettings):
     ocr_model: str = ""  # 空なら chat_model を使う(画像入力に対応したモデルにすること)
     ocr_max_pages: int = 30  # 1ファイルでOCRするページ数の上限(想定外の料金・長時間の処理を防ぐ)
 
+    # 料金の目安(「利用料金」タブの概算用。100万トークンあたりの米ドル。OpenAIの料金表に合わせて .env で変更する)
+    price_chat_input: float = 0.25
+    price_chat_output: float = 2.00
+    price_embedding: float = 0.02
+    price_ocr_input: float = -1  # 負の値なら price_chat_input / price_chat_output と同じとみなす(OCR_MODELを変えたときに設定)
+    price_ocr_output: float = -1
+    usd_jpy: float = 150.0  # 円換算のレート
+    monthly_budget_jpy: int = 0  # 月の予算の目安(円)。0なら予算なし。超えそうなら画面に警告を出す
+
     data_dir: Path = BASE_DIR / "data"
     sqlite_path: Path = BASE_DIR / "data" / "app.db"
     chroma_dir: Path = BASE_DIR / "data" / "chroma"
