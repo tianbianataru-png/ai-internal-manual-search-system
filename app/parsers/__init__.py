@@ -5,8 +5,10 @@ from app.parsers.base import ParsedSection, ParseError
 from app.parsers.docx_parser import parse_docx
 from app.parsers.pdf_parser import parse_pdf
 from app.parsers.txt_parser import parse_txt
+from app.parsers.xlsx_parser import parse_xlsx
+from app.parsers.pptx_parser import parse_pptx
 
-_PARSERS = {".pdf": parse_pdf, ".docx": parse_docx, ".txt": parse_txt}
+_PARSERS = {".pdf": parse_pdf, ".docx": parse_docx, ".txt": parse_txt, ".xlsx": parse_xlsx, ".pptx": parse_pptx}
 
 __all__ = ["ParsedSection", "ParseError", "parse_file"]
 

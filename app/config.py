@@ -36,7 +36,7 @@ class Settings(BaseSettings):
     upload_dir: Path = BASE_DIR / "data" / "uploads"
 
     max_upload_mb: int = 20
-    allowed_extensions: str = "pdf,docx,txt"
+    allowed_extensions: str = "pdf,docx,txt,xlsx,pptx"
 
     # ログイン
     session_hours: int = 8

@@ -8,7 +8,7 @@
 
 
 ## 使用技術
-Python 3.13 / FastAPI / OpenAI API / ChromaDB / SQLite / PyMuPDF / python-docx
+Python 3.13 / FastAPI / OpenAI API / ChromaDB / SQLite / PyMuPDF / python-docx / openpyxl / python-pptx
 
 ## セットアップ(Windows PowerShell)
 
@@ -199,3 +199,4 @@ python -m app.reindex
 - [x] ステップ31: バックアップ・復元
 - [x] ステップ32: Docker化・本番公開の準備
 - [x] ステップ33: OpenAI利用料金の可視化(管理者向け)
+- [x] ステップ34: Excel(.xlsx)・PowerPoint(.pptx)の取り込み(出典はシート番号・スライド番号)

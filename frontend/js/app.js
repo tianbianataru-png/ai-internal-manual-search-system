@@ -41,7 +41,8 @@ function renderSources(ul, sources) {
   if (!sources.length) { ul.append(el("li", "", "出典はありません。")); return; }
   for (const s of sources) {
     const li = el("li");
-    const label = s.page != null ? `${s.manual_name}(p.${s.page})` : s.manual_name;
+    const unit = /\.pptx$/i.test(s.manual_name || "") ? "スライド" : /\.xlsx$/i.test(s.manual_name || "") ? "シート" : "p.";
+    const label = s.page != null ? `${s.manual_name}(${unit}${s.page})` : s.manual_name;
     li.append(el("div", "src-name", s.ref != null ? `[${s.ref}] ${label}` : label));
     if (s.manual_id != null) {
       const links = el("div", "src-links");

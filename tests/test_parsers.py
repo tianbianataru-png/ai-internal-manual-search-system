@@ -129,3 +129,51 @@ def test_docx_image_limit(tmp_path):
 def test_docx_transparent_png_and_gray_image_are_read(tmp_path):
     path = _docx_with_images(tmp_path, [(200, 200)], alpha=True)
     assert "x" in parse_file(path, ocr_page=lambda png: "x")[0].text
+
+
+def test_xlsx_sheets_become_sections_and_hidden_skipped(tmp_path):
+    from openpyxl import Workbook
+    wb = Workbook()
+    ws = wb.active
+    ws.title = "経費"
+    ws.append(["項目", "上限"])
+    ws.append(["交通費", 5000])
+    wb.create_sheet("空")
+    h = wb.create_sheet("非表示")
+    h["A1"] = "秘密"
+    h.sheet_state = "hidden"
+    p = tmp_path / "a.xlsx"
+    wb.save(p)
+    secs = parse_file(p)
+    assert len(secs) == 1 and secs[0].page == 1
+    assert "経費" in secs[0].text and "交通費 | 5000" in secs[0].text
+    assert "秘密" not in secs[0].text
+
+
+def test_pptx_slides_with_table_and_notes(tmp_path):
+    from pptx import Presentation
+    from pptx.util import Inches
+    prs = Presentation()
+    s1 = prs.slides.add_slide(prs.slide_layouts[1])
+    s1.shapes.title.text = "入社手続き"
+    s1.placeholders[1].text = "初日に書類を提出する"
+    s1.notes_slide.notes_text_frame.text = "人事部へ"
+    s2 = prs.slides.add_slide(prs.slide_layouts[6])
+    t = s2.shapes.add_table(1, 2, Inches(1), Inches(1), Inches(4), Inches(1)).table
+    t.cell(0, 0).text = "休暇"
+    t.cell(0, 1).text = "20日"
+    prs.slides.add_slide(prs.slide_layouts[6])  # 空スライドは無視
+    p = tmp_path / "a.pptx"
+    prs.save(p)
+    secs = parse_file(p)
+    assert [s.page for s in secs] == [1, 2]
+    assert "初日に書類を提出する" in secs[0].text and "[ノート] 人事部へ" in secs[0].text
+    assert "休暇 | 20日" in secs[1].text
+
+
+def test_broken_xlsx_and_pptx_raise_parse_error(tmp_path):
+    for name in ("b.xlsx", "b.pptx"):
+        p = tmp_path / name
+        p.write_bytes(b"not a zip")
+        with pytest.raises(ParseError):
+            parse_file(p)
