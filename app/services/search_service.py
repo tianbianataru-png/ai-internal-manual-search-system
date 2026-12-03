@@ -74,6 +74,31 @@ def _key(hit: dict) -> tuple:
     return (m.get("manual_id"), m.get("chunk_index"))
 
 
+def multi_hybrid_search(
+    queries: list[tuple[str, list[float]]],
+    top_k: int,
+    max_distance: float,
+    manual_id: int | None = None,
+    manual_ids: list[int] | None = None,
+) -> list[dict]:
+    """複数の質問文((文章, ベクトル)。先頭が元の質問)でそれぞれハイブリッド検索し、RRF で統合する。
+    1件だけなら hybrid_search と同じ。言い換えで見つかった文章も拾える。"""
+    if len(queries) == 1:
+        text, vec = queries[0]
+        return hybrid_search(vec, text, top_k, max_distance, manual_id, manual_ids)
+    fused: dict[tuple, dict] = {}
+    scores: dict[tuple, float] = {}
+    for text, vec in queries:
+        hits = hybrid_search(vec, text, CANDIDATES, max_distance, manual_id, manual_ids)
+        for rank, h in enumerate(hits):
+            k = _key(h)
+            if k not in fused or ("distance" in h and h["distance"] < fused[k].get("distance", float("inf"))):
+                fused[k] = h
+            scores[k] = scores.get(k, 0.0) + 1.0 / (RRF_K + rank + 1)
+    ranked = sorted(fused, key=lambda k: scores[k], reverse=True)
+    return [fused[k] for k in ranked[:top_k]]
+
+
 def hybrid_search(
     query_embedding: list[float],
     query_text: str,

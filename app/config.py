@@ -26,6 +26,11 @@ class Settings(BaseSettings):
     rerank_model: str = ""  # 空なら chat_model を使う
     rerank_candidates: int = 12
 
+    # 質問の言い換え: 同じ意味の別の言い方を query_expansion_count 個作って一緒に検索する(質問1回につきAI呼び出しが1回増える)
+    query_expansion_enabled: bool = True
+    query_expansion_model: str = ""  # 空なら chat_model を使う
+    query_expansion_count: int = 2
+
     # 料金の目安(「利用料金」タブの概算用。100万トークンあたりの米ドル。OpenAIの料金表に合わせて .env で変更する)
     price_chat_input: float = 0.25
     price_chat_output: float = 2.00

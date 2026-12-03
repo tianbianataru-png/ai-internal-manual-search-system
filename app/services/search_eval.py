@@ -15,7 +15,7 @@ from typing import Callable
 
 from app.db import vector_store
 from app.config import get_settings
-from app.services import rerank_service, search_service
+from app.services import query_expansion, rerank_service, search_service
 from app.services.qa_service import MAX_DISTANCE, TOP_K
 
 DEFAULT_DISTANCES = (0.4, 0.5, 0.6, 0.7, 0.8)
@@ -99,8 +99,11 @@ def evaluate(
     distances: tuple[float, ...] = DEFAULT_DISTANCES,
     top_k: int = TOP_K,
     rerank: bool = False,
+    expand: bool = False,
+    embed_many: Callable[[list[str]], list[list[float]]] | None = None,
 ) -> list[Score]:
     """方式 × MAX_DISTANCE ごとのスコアを返す。質問のベクトル化は1質問につき1回だけ。
+    expand=True なら(embed_many が必要)、質問の言い換えも使った検索(+リランキングも測るなら併用)を測る。
     rerank=True なら、現在の設定(MAX_DISTANCE)で「ハイブリッド+リランキング」も測る(1質問につきAI呼び出しが1回かかる)。"""
     scores: dict[str, Score] = {}
 
@@ -118,10 +121,18 @@ def evaluate(
             score(f"ベクトルのみ  距離<={d}").add(q, expect, [h for h in vec_hits if h["distance"] <= d])
             hy = search_service.hybrid_search(vec, q, top_k=top_k, max_distance=d, manual_id=mid)
             score(f"ハイブリッド  距離<={d}").add(q, expect, hy)
+        pool = max(top_k, get_settings().rerank_candidates)
         if rerank:
-            pool = max(top_k, get_settings().rerank_candidates)
             cand = search_service.hybrid_search(vec, q, top_k=pool, max_distance=MAX_DISTANCE, manual_id=mid)
             score(f"ハイブリッド+リランク 距離<={MAX_DISTANCE}").add(q, expect, rerank_service.rerank(q, cand, top_k))
+        if expand and embed_many:
+            texts = [q, *query_expansion.expand(q)]
+            qs = list(zip(texts, embed_many(texts)))
+            wide = search_service.multi_hybrid_search(qs, top_k=pool if rerank else top_k, max_distance=MAX_DISTANCE, manual_id=mid)
+            if rerank:
+                score(f"ハイブリッド+言い換え+リランク 距離<={MAX_DISTANCE}").add(q, expect, rerank_service.rerank(q, wide, top_k))
+            else:
+                score(f"ハイブリッド+言い換え 距離<={MAX_DISTANCE}").add(q, expect, wide)
     return list(scores.values())
 
 
