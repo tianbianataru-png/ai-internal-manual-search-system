@@ -14,7 +14,8 @@ from pathlib import Path
 from typing import Callable
 
 from app.db import vector_store
-from app.services import search_service
+from app.config import get_settings
+from app.services import rerank_service, search_service
 from app.services.qa_service import MAX_DISTANCE, TOP_K
 
 DEFAULT_DISTANCES = (0.4, 0.5, 0.6, 0.7, 0.8)
@@ -97,8 +98,10 @@ def evaluate(
     embed: Callable[[str], list[float]],
     distances: tuple[float, ...] = DEFAULT_DISTANCES,
     top_k: int = TOP_K,
+    rerank: bool = False,
 ) -> list[Score]:
-    """方式 × MAX_DISTANCE ごとのスコアを返す。質問のベクトル化は1質問につき1回だけ。"""
+    """方式 × MAX_DISTANCE ごとのスコアを返す。質問のベクトル化は1質問につき1回だけ。
+    rerank=True なら、現在の設定(MAX_DISTANCE)で「ハイブリッド+リランキング」も測る(1質問につきAI呼び出しが1回かかる)。"""
     scores: dict[str, Score] = {}
 
     def score(name: str) -> Score:
@@ -115,6 +118,10 @@ def evaluate(
             score(f"ベクトルのみ  距離<={d}").add(q, expect, [h for h in vec_hits if h["distance"] <= d])
             hy = search_service.hybrid_search(vec, q, top_k=top_k, max_distance=d, manual_id=mid)
             score(f"ハイブリッド  距離<={d}").add(q, expect, hy)
+        if rerank:
+            pool = max(top_k, get_settings().rerank_candidates)
+            cand = search_service.hybrid_search(vec, q, top_k=pool, max_distance=MAX_DISTANCE, manual_id=mid)
+            score(f"ハイブリッド+リランク 距離<={MAX_DISTANCE}").add(q, expect, rerank_service.rerank(q, cand, top_k))
     return list(scores.values())
 
 
@@ -133,7 +140,7 @@ def format_report(scores: list[Score], current_distance: float = MAX_DISTANCE) -
         "ヒット率: 正解が上位に1件でも入った割合 / 1位: 正解が先頭だった割合 / MRR: 正解の順位の良さ(1.0が最良)",
         "誤検出: 資料にない質問なのに何か返してしまった割合(低いほど良い)",
     ]
-    best = next((s for s in scores if s.name.startswith("ハイブリッド") and f"<={current_distance}" in s.name), None)
+    best = next((s for s in scores if s.name.startswith("ハイブリッド  ") and f"<={current_distance}" in s.name), None)
     if best and best.misses:
         lines += ["", f"現在の設定で正解が見つからなかった質問({len(best.misses)}件):"] + [f"  - {m}" for m in best.misses]
     return "\n".join(lines)

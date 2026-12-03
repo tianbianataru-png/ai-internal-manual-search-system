@@ -7,7 +7,7 @@ from openai import OpenAI
 from app.config import get_settings
 from app.db import vector_store
 from app.db.database import get_connection
-from app.services import manual_service, search_service, usage_service
+from app.services import manual_service, rerank_service, search_service, usage_service
 from app.services.embedding import EmbeddingError, embed_query
 
 TOP_K = 5
@@ -142,10 +142,13 @@ def _search(question: str, manual_id: int | None, category: str | None,
     if vector_store.count() > 0 and ids != []:  # 分類にマニュアルがなければ検索しない
         # 会話の続きは、直前の質問も含めて検索する(「それはいつまで?」だけでは探せないため)
         search_text = f"{history[-1]['question']} {question}" if history else question
+        s = get_settings()
+        pool = max(TOP_K, s.rerank_candidates) if s.rerank_enabled else TOP_K
         hits = search_service.hybrid_search(
-            embed_query(search_text), search_text, top_k=TOP_K, max_distance=MAX_DISTANCE,
+            embed_query(search_text), search_text, top_k=pool, max_distance=MAX_DISTANCE,
             manual_id=manual_id, manual_ids=ids,
         )
+        hits = rerank_service.rerank(search_text, hits, TOP_K)
     return question, hits
 
 

@@ -21,6 +21,11 @@ class Settings(BaseSettings):
     ocr_model: str = ""  # 空なら chat_model を使う(画像入力に対応したモデルにすること)
     ocr_max_pages: int = 30  # 1ファイルでOCRするページ数の上限(想定外の料金・長時間の処理を防ぐ)
 
+    # リランキング: 検索で rerank_candidates 件を集め、AIが関連度で並べ替えた上位だけを回答に使う(質問1回につきAI呼び出しが1回増える)
+    rerank_enabled: bool = True
+    rerank_model: str = ""  # 空なら chat_model を使う
+    rerank_candidates: int = 12
+
     # 料金の目安(「利用料金」タブの概算用。100万トークンあたりの米ドル。OpenAIの料金表に合わせて .env で変更する)
     price_chat_input: float = 0.25
     price_chat_output: float = 2.00
