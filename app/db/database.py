@@ -39,6 +39,21 @@ CREATE TABLE IF NOT EXISTS manuals (
 );
 CREATE INDEX IF NOT EXISTS idx_manuals_user ON manuals(user_id);
 
+-- 差し替える前の古い版(現在の版は manuals に入っている)。元ファイルを残し、ダウンロード・復元できるようにする
+CREATE TABLE IF NOT EXISTS manual_versions (
+    id          INTEGER PRIMARY KEY AUTOINCREMENT,
+    manual_id   INTEGER NOT NULL REFERENCES manuals(id) ON DELETE CASCADE,
+    version     INTEGER NOT NULL,
+    user_id     INTEGER NOT NULL,             -- その版を登録した管理者
+    filename    TEXT NOT NULL,
+    stored_path TEXT NOT NULL,
+    file_type   TEXT NOT NULL,
+    file_size   INTEGER NOT NULL DEFAULT 0,
+    uploaded_at TEXT NOT NULL,                -- その版が登録された日時
+    replaced_at TEXT NOT NULL DEFAULT (datetime('now', 'localtime')),  -- 次の版に差し替えられた日時
+    UNIQUE(manual_id, version)
+);
+
 CREATE TABLE IF NOT EXISTS chat_history (
     id         INTEGER PRIMARY KEY AUTOINCREMENT,
     user_id    INTEGER NOT NULL,
@@ -111,3 +126,5 @@ def init_db() -> None:
             conn.execute("ALTER TABLE manuals ADD COLUMN updated_at TEXT")
         if "category" not in cols:
             conn.execute("ALTER TABLE manuals ADD COLUMN category TEXT NOT NULL DEFAULT ''")
+        if "version" not in cols:
+            conn.execute("ALTER TABLE manuals ADD COLUMN version INTEGER NOT NULL DEFAULT 1")

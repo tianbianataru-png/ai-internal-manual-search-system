@@ -76,6 +76,15 @@
           <tbody id="manual-list"></tbody>
         </table>
         <p id="manual-empty" class="hint" hidden>登録されたマニュアルはありません。</p>
+        <div id="version-panel" hidden>
+          <h3 id="version-title"></h3>
+          <table>
+            <thead><tr><th>版</th><th>ファイル名</th><th>サイズ</th><th>登録日時</th><th>登録者</th><th></th></tr></thead>
+            <tbody id="version-list"></tbody>
+          </table>
+          <p class="hint">差し替え前の古い版は、新しい順に5版まで残ります。「この版に戻す」を押すと、その内容が新しい版として登録されます(今の版も古い版として残ります)。</p>
+          <button type="button" id="version-close">閉じる</button>
+        </div>
       </section>
 
       <section id="tab-history" class="panel" hidden>

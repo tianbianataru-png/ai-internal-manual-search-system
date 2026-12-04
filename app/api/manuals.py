@@ -4,7 +4,7 @@ from fastapi.responses import FileResponse
 
 from app.api.deps import get_current_user, require_admin
 from app.config import get_settings
-from app.schemas.manual import CategoryIn, ManualOut
+from app.schemas.manual import CategoryIn, ManualOut, VersionOut
 from app.services import audit_service, manual_service
 from app.services.manual_service import ManualError
 
@@ -43,6 +43,36 @@ async def update_manual(manual_id: int, file: UploadFile, request: Request, admi
         raise _http(e)
     detail = manual["filename"] if old_name == manual["filename"] else f"{old_name} → {manual['filename']}"
     audit_service.record("manual_update", request, user=admin, detail=detail)
+    return manual
+
+
+@router.get("/{manual_id}/versions", response_model=list[VersionOut])
+def list_versions(manual_id: int, admin: dict = Depends(require_admin)):
+    """版の一覧(新しい版が先。先頭が現在の版)。管理者のみ。"""
+    try:
+        return manual_service.list_versions(manual_id)
+    except ManualError as e:
+        raise _http(e)
+
+
+@router.get("/{manual_id}/versions/{version}/file")
+def download_version(manual_id: int, version: int, admin: dict = Depends(require_admin)):
+    """古い版の元ファイルをダウンロードする。管理者のみ(古い内容は一般には見せない)。"""
+    try:
+        path, name = manual_service.get_version_file(manual_id, version)
+    except ManualError as e:
+        raise _http(e)
+    return FileResponse(path, filename=name)
+
+
+@router.post("/{manual_id}/versions/{version}/restore", response_model=ManualOut)
+async def restore_version(manual_id: int, version: int, request: Request, admin: dict = Depends(require_admin)):
+    """古い版の内容に戻す(新しい版として登録される。今の版は古い版として残る)。"""
+    try:
+        manual, old_name, _ = await run_in_threadpool(manual_service.restore_version, manual_id, version, admin["id"])
+    except ManualError as e:
+        raise _http(e)
+    audit_service.record("manual_restore", request, user=admin, detail=f"{manual['filename']}(版{version}に戻す)")
     return manual
 
 

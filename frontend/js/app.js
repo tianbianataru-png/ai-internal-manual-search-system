@@ -312,6 +312,9 @@ async function loadManuals() {
         const upd = el("button", "danger plain", "更新");
         upd.addEventListener("click", () => pickUpdateFile(m));
         td.append(upd, " ");
+        const ver = el("button", "danger plain", `版(${m.version || 1})`);
+        ver.addEventListener("click", () => showVersions(m));
+        td.append(ver, " ");
         const cat = el("button", "danger plain", "分類");
         cat.addEventListener("click", () => changeCategory(m));
         td.append(cat, " ");
@@ -326,6 +329,49 @@ async function loadManuals() {
       tr.append(td);
       tbody.append(tr);
     }
+  } catch (err) { showMessage(err.message, true); }
+}
+
+// 版の履歴を表示する(古い版のダウンロード・その版に戻す)。
+$("version-close").addEventListener("click", () => { $("version-panel").hidden = true; });
+async function showVersions(m) {
+  try {
+    const list = await api(`/api/manuals/${m.id}/versions`);
+    $("version-title").textContent = `「${m.filename}」の版の履歴`;
+    const tbody = $("version-list");
+    tbody.replaceChildren();
+    for (const v of list) {
+      const tr = el("tr");
+      tr.append(el("td", "", v.current ? `版${v.version}(現在)` : `版${v.version}`), el("td", "", v.filename),
+        el("td", "", formatSize(v.file_size)), el("td", "", v.uploaded_at), el("td", "", v.username));
+      const td = el("td");
+      if (v.current) {
+        const dl = el("a", "dl", "ダウンロード");
+        dl.href = `/api/manuals/${m.id}/file`;
+        td.append(dl);
+      } else {
+        const dl = el("a", "dl", "ダウンロード");
+        dl.href = `/api/manuals/${m.id}/versions/${v.version}/file`;
+        td.append(dl, " ");
+        const back = el("button", "danger plain", "この版に戻す");
+        back.addEventListener("click", async () => {
+          if (!confirm(`「${m.filename}」を版${v.version}(${v.filename})の内容に戻しますか?`)) return;
+          clearMessage();
+          showMessage("戻しています...");
+          try {
+            await api(`/api/manuals/${m.id}/versions/${v.version}/restore`, { method: "POST" });
+            showMessage(`版${v.version}の内容に戻しました。`);
+            $("version-panel").hidden = true;
+            loadManuals();
+          } catch (err) { showMessage(err.message, true); }
+        });
+        td.append(back);
+      }
+      tr.append(td);
+      tbody.append(tr);
+    }
+    $("version-panel").hidden = false;
+    $("version-panel").scrollIntoView({ behavior: "smooth", block: "nearest" });
   } catch (err) { showMessage(err.message, true); }
 }
 
@@ -598,7 +644,7 @@ async function loadFeedback() {
 const AUDIT_LABELS = {
   login: "ログイン", login_failed: "ログイン失敗", logout: "ログアウト", password_change: "パスワード変更(本人)",
   user_create: "ユーザー追加", password_reset: "パスワードリセット(管理者)", user_delete: "ユーザー削除",
-  manual_upload: "マニュアル登録", manual_update: "マニュアル更新", manual_delete: "マニュアル削除", manual_category: "マニュアル分類変更",
+  manual_upload: "マニュアル登録", manual_update: "マニュアル更新", manual_delete: "マニュアル削除", manual_category: "マニュアル分類変更", manual_restore: "マニュアルを前の版に戻す",
   account_locked: "アカウントのロック(失敗の連続)", user_unlock: "ロック解除(管理者)", user_disable: "ユーザー停止", user_enable: "ユーザー再開", backup: "バックアップの作成",
 };
 const AUDIT_PAGE = 100;

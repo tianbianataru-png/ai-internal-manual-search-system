@@ -21,6 +21,7 @@ class ManualError(Exception):
 
 
 MAX_CATEGORY = 30
+MAX_OLD_VERSIONS = 5  # 差し替え前の古い版を、マニュアルごとに何版まで残すか(超えたら古い順に元ファイルごと消す)
 
 
 def normalize_category(category: str | None) -> str:
@@ -50,6 +51,17 @@ def _row_to_dict(row: sqlite3.Row) -> dict:
     d.pop("stored_path", None)
     d.pop("user_id", None)
     return d
+
+
+def _prune_versions(conn: sqlite3.Connection, manual_id: int) -> list[str]:
+    """古い版が MAX_OLD_VERSIONS を超えた分を、古い順にDBから消す。消す元ファイルのパスを返す(コミット後に削除する)。"""
+    rows = conn.execute(
+        "SELECT id, stored_path FROM manual_versions WHERE manual_id=? ORDER BY version DESC", (manual_id,)
+    ).fetchall()
+    extra = rows[MAX_OLD_VERSIONS:]
+    for r in extra:
+        conn.execute("DELETE FROM manual_versions WHERE id=?", (r["id"],))
+    return [r["stored_path"] for r in extra]
 
 
 def embedding_input(display_name: str, text: str) -> str:
@@ -148,7 +160,7 @@ def update_manual(manual_id: int, filename: str, data: bytes, user_id: int) -> t
     """
     ext = validate_upload(filename, data)
     with get_connection() as conn:
-        old = conn.execute("SELECT filename, stored_path FROM manuals WHERE id=?", (manual_id,)).fetchone()
+        old = conn.execute("SELECT * FROM manuals WHERE id=?", (manual_id,)).fetchone()
     if old is None:
         raise ManualError("マニュアルが見つかりません。", 404)
 
@@ -171,18 +183,73 @@ def update_manual(manual_id: int, filename: str, data: bytes, user_id: int) -> t
         except Exception:
             raise ManualError("検索データの更新に失敗しました。もう一度お試しください。", 500)
         with get_connection() as conn:
+            # 差し替え前の版は、元ファイルごと「古い版」として残す(エラー状態だった版は、使えないので残さない)
+            keep_old = old["status"] == "ready"
+            if keep_old:
+                conn.execute(
+                    "INSERT INTO manual_versions(manual_id, version, user_id, filename, stored_path, file_type, file_size, uploaded_at)"
+                    " VALUES (?,?,?,?,?,?,?,?)",
+                    (manual_id, old["version"], old["user_id"], old["filename"], old["stored_path"], old["file_type"],
+                     old["file_size"], old["updated_at"] or old["created_at"]),
+                )
             conn.execute(
                 "UPDATE manuals SET user_id=?, filename=?, stored_path=?, file_type=?, file_size=?,"
-                " status='ready', chunk_count=?, error_message=NULL, updated_at=datetime('now','localtime')"
-                " WHERE id=?",
+                " status='ready', chunk_count=?, error_message=NULL, version=version+1,"
+                " updated_at=datetime('now','localtime') WHERE id=?",
                 (user_id, display_name, str(stored), ext, len(data), len(texts), manual_id),
             )
+            pruned = _prune_versions(conn, manual_id)
             row = conn.execute("SELECT * FROM manuals WHERE id=?", (manual_id,)).fetchone()
     except Exception:
         _remove_file(stored)  # 失敗したら、保存した新ファイルは残さない
         raise
-    _remove_file(old["stored_path"])
+    if not keep_old:
+        _remove_file(old["stored_path"])
+    for path in pruned:
+        _remove_file(path)
     return _row_to_dict(row), old["filename"]
+
+
+def list_versions(manual_id: int) -> list[dict]:
+    """版の一覧(新しい版が先)。先頭が現在の版(current=True)。古い版はダウンロード・復元できる。"""
+    with get_connection() as conn:
+        cur = conn.execute("SELECT * FROM manuals WHERE id=?", (manual_id,)).fetchone()
+        if cur is None:
+            raise ManualError("マニュアルが見つかりません。", 404)
+        olds = conn.execute(
+            "SELECT v.*, u.username FROM manual_versions v LEFT JOIN users u ON u.id = v.user_id"
+            " WHERE v.manual_id=? ORDER BY v.version DESC", (manual_id,)
+        ).fetchall()
+        cur_user = conn.execute("SELECT username FROM users WHERE id=?", (cur["user_id"],)).fetchone()
+    out = [{
+        "version": cur["version"], "current": True, "filename": cur["filename"], "file_size": cur["file_size"],
+        "uploaded_at": cur["updated_at"] or cur["created_at"], "username": cur_user["username"] if cur_user else "",
+    }]
+    out += [{
+        "version": r["version"], "current": False, "filename": r["filename"], "file_size": r["file_size"],
+        "uploaded_at": r["uploaded_at"], "username": r["username"] or "",
+    } for r in olds]
+    return out
+
+
+def get_version_file(manual_id: int, version: int) -> tuple[Path, str]:
+    """古い版の元ファイルのパスと、そのファイル名。"""
+    with get_connection() as conn:
+        row = conn.execute(
+            "SELECT filename, stored_path FROM manual_versions WHERE manual_id=? AND version=?", (manual_id, version)
+        ).fetchone()
+    if row is None or not Path(row["stored_path"]).is_file():
+        raise ManualError("その版が見つかりません。", 404)
+    return Path(row["stored_path"]), row["filename"]
+
+
+def restore_version(manual_id: int, version: int, user_id: int) -> tuple[dict, str, int]:
+    """古い版の内容に戻す。戻した内容は「新しい版」として登録され(版番号は増える)、今の版は古い版として残る。
+    戻り値は (更新後の情報, 戻す前のファイル名, 戻した版の番号)。"""
+    path, name = get_version_file(manual_id, version)
+    data = path.read_bytes()
+    manual, old_name = update_manual(manual_id, name, data, user_id)
+    return manual, old_name, version
 
 
 def set_category(manual_id: int, category: str) -> tuple[str, str]:
@@ -227,6 +294,11 @@ def delete_manual(manual_id: int) -> None:
         ).fetchone()
         if row is None:
             raise ManualError("マニュアルが見つかりません。", 404)
+        old_paths = [r["stored_path"] for r in conn.execute(
+            "SELECT stored_path FROM manual_versions WHERE manual_id=?", (manual_id,))]
         vector_store.delete_manual(manual_id)
+        conn.execute("DELETE FROM manual_versions WHERE manual_id=?", (manual_id,))
         conn.execute("DELETE FROM manuals WHERE id=?", (manual_id,))
     Path(row["stored_path"]).unlink(missing_ok=True)
+    for path in old_paths:
+        _remove_file(path)

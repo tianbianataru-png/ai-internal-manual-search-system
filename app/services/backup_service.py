@@ -122,6 +122,9 @@ def restore_backup(zip_path: Path) -> dict:
         for row in conn.execute("SELECT id, stored_path FROM manuals").fetchall():
             conn.execute("UPDATE manuals SET stored_path=? WHERE id=?",
                          (str(s.upload_dir / Path(row["stored_path"]).name), row["id"]))
+        for row in conn.execute("SELECT id, stored_path FROM manual_versions").fetchall():
+            conn.execute("UPDATE manual_versions SET stored_path=? WHERE id=?",
+                         (str(s.upload_dir / Path(row["stored_path"]).name), row["id"]))
         conn.execute("DELETE FROM sessions")  # ログイン中の状態は引き継がない
 
     col = vector_store.get_collection()
