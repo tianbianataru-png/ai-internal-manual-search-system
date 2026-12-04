@@ -105,6 +105,22 @@ def set_rating(history_id: int, user_id: int, rating: str | None) -> None:
             raise HistoryError("履歴が見つかりません。", 404)
 
 
+def _bad_item(row) -> dict:
+    """「役に立たなかった」一覧の1件。出典は同じ資料・ページの重複を除いた表示名にする。"""
+    names = []
+    for s in _load_sources(row["sources"]):
+        if not isinstance(s, dict):
+            continue
+        label = s.get("manual_name") or "不明"
+        if s.get("page") is not None:
+            label += f" p.{s['page']}"
+        if label not in names:
+            names.append(label)
+    item = {k: row[k] for k in ("id", "question", "answer", "created_at", "username")}
+    item["sources"] = names
+    return item
+
+
 def feedback_summary(bad_limit: int = 30) -> dict:
     """管理者向けの集計。全ユーザー分の評価の件数と、「役に立たなかった」回答の新しい順の一覧。"""
     with get_connection() as conn:
@@ -114,7 +130,7 @@ def feedback_summary(bad_limit: int = 30) -> dict:
             " COALESCE(SUM(rating = -1), 0) AS bad FROM chat_history"
         ).fetchone()
         bad_rows = conn.execute(
-            "SELECT h.id, h.question, h.answer, h.created_at, u.username FROM chat_history h "
+            "SELECT h.id, h.question, h.answer, h.created_at, h.sources, u.username FROM chat_history h "
             "JOIN users u ON u.id = h.user_id WHERE h.rating = -1 ORDER BY h.id DESC LIMIT ?",
             (bad_limit,),
         ).fetchall()
@@ -125,7 +141,7 @@ def feedback_summary(bad_limit: int = 30) -> dict:
         "good": good,
         "bad": bad,
         "unrated": total - good - bad,
-        "recent_bad": [dict(r) for r in bad_rows],
+        "recent_bad": [_bad_item(r) for r in bad_rows],
         "by_manual": _by_manual(rated_rows),
     }
 

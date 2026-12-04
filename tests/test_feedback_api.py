@@ -228,3 +228,26 @@ def test_unanswered_exports_admin_only(env):
     assert "質問,回数" in csv_body and "'=SUM(A1)を教えて" in csv_body  # 数式インジェクション対策
     cases = admin.get("/api/feedback/unanswered/eval-set.json").json()
     assert cases[0]["question"] == "=SUM(A1)を教えて" and len(cases[0]["expect"]) == 1
+
+
+def test_recent_bad_shows_deduplicated_sources(env):
+    import json
+
+    admin = make_client("admin", "admin")
+    taro = make_client("taro", "user")
+    src = json.dumps([
+        {"manual_name": "A.pdf", "page": 2, "text": "x", "ref": 1},
+        {"manual_name": "A.pdf", "page": 2, "text": "y", "ref": 2},  # 同じページは1つにまとめる
+        {"manual_name": "B.txt", "page": None, "text": "z", "ref": 3},
+    ])
+    with database.get_connection() as c:
+        hid = c.execute(
+            "INSERT INTO chat_history(user_id, question, answer, sources) VALUES (?,?,?,?)",
+            (_uid(taro), "q", "a", src),
+        ).lastrowid
+    none_id = _insert(_uid(taro), question="出典なし")
+    for i in (hid, none_id):
+        taro.put(f"/api/history/{i}/rating", json={"rating": "bad"})
+    items = {x["id"]: x for x in admin.get("/api/feedback/summary").json()["recent_bad"]}
+    assert items[hid]["sources"] == ["A.pdf p.2", "B.txt"]
+    assert items[none_id]["sources"] == []

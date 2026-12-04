@@ -35,6 +35,7 @@ class BadAnswer(BaseModel):
     question: str
     answer: str
     created_at: str
+    sources: list[str] = []  # 回答の出典(「ファイル名」または「ファイル名 p.3」)。出典なしなら空
 
 
 class UnansweredItem(BaseModel):

@@ -558,11 +558,15 @@ async function loadFeedback() {
     const ul = $("fb-bad");
     ul.replaceChildren();
     $("fb-empty").hidden = s.recent_bad.length > 0;
+    $("fb-bad-title").textContent = s.bad > s.recent_bad.length
+      ? `「役に立たなかった」と評価された回答(新しい順・全${s.bad}件中 ${s.recent_bad.length}件)`
+      : `「役に立たなかった」と評価された回答(新しい順・全${s.bad}件)`;
     for (const b of s.recent_bad) {
       const li = el("li");
       const main = el("div", "h-main");
       main.append(el("div", "h-q", b.question), el("div", "meta", `${b.username}・${b.created_at}`),
-        el("div", "meta clamp", b.answer));
+        el("div", "meta clamp", b.answer),
+        el("div", "meta", b.sources.length ? `出典: ${b.sources.join("、")}` : "出典なし"));
       li.append(main);
       ul.append(li);
     }
