@@ -277,3 +277,29 @@ def test_follow_up_ignores_other_users_history(client, monkeypatch):
 def test_previous_ids_limited_to_three(client):
     r = client.post("/api/ask", json={"question": "x", "previous_ids": [1, 2, 3, 4]})
     assert r.status_code == 422
+
+
+def test_not_found_by_llm_returns_related_documents(client, monkeypatch):
+    _add_manual_chunk()
+    _fake_llm(monkeypatch, NOT_FOUND)
+    body = client.post("/api/ask", json={"question": "何か"}).json()
+    assert body["answer"] == NOT_FOUND and body["sources"] == []
+    assert [r["manual_name"] for r in body["related"]] == ["rule.pdf"]
+
+
+def test_no_hits_but_loosely_close_documents_are_suggested(client, monkeypatch):
+    # 距離 約0.7(MAX_DISTANCE=0.6 は超えるが、近い資料の基準 0.85 には入る)
+    vector_store.add_chunks(1, 1, ["やや近い資料"], [[0.3, 0.954]], [{"filename": "near.txt"}])
+    calls = _fake_llm(monkeypatch, "呼ばれないはず")
+    body = client.post("/api/ask", json={"question": "何か"}).json()
+    assert body["answer"] == NOT_FOUND and calls == []
+    assert [r["manual_name"] for r in body["related"]] == ["near.txt"]
+
+
+def test_far_documents_are_not_suggested_and_answers_have_no_related(client, monkeypatch):
+    vector_store.add_chunks(1, 1, ["無関係"], [[0.0, 1.0]], [{"filename": "x.txt"}])
+    _fake_llm(monkeypatch, "呼ばれないはず")
+    assert client.post("/api/ask", json={"question": "何か"}).json()["related"] == []
+    _add_manual_chunk()
+    _fake_llm(monkeypatch, "答え")
+    assert client.post("/api/ask", json={"question": "何か"}).json()["related"] == []

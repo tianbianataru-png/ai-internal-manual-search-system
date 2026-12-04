@@ -21,3 +21,4 @@ class AskOut(BaseModel):
     question: str
     answer: str
     sources: list[SourceOut]
+    related: list[SourceOut] = Field(default_factory=list)  # 「資料にない」ときの、参考になりそうな近い資料

@@ -13,6 +13,9 @@ from app.services.embedding import EmbeddingError, embed_query, embed_texts
 TOP_K = 5
 # cosine距離がこれを超える文章は「関連なし」とみなす(0=同じ意味, 小さいほど近い)
 MAX_DISTANCE = 0.6
+# 「資料にない」と答えるときに、参考として近い資料を示すための緩い基準と最大件数
+RELATED_MAX_DISTANCE = 0.85
+RELATED_LIMIT = 3
 
 NOT_FOUND = "登録されている資料には、この質問に関する情報が見つかりませんでした。"
 
@@ -126,9 +129,31 @@ def _cited_sources(answer: str, hits: list[dict]) -> list[dict]:
     ]
 
 
+def _related_sources(hits: list[dict]) -> list[dict]:
+    """「資料にない」ときに示す近い資料。同じマニュアルは1件にまとめ、最大 RELATED_LIMIT 件。"""
+    out, seen = [], set()
+    for h in hits:
+        md = h["metadata"]
+        key = (md.get("manual_id"), md.get("filename"))
+        if key in seen:
+            continue
+        seen.add(key)
+        out.append({
+            "manual_id": md.get("manual_id"),
+            "manual_name": md.get("filename", "不明"),
+            "page": md.get("page"),
+            "text": h["text"],
+            "ref": None,
+        })
+        if len(out) >= RELATED_LIMIT:
+            break
+    return out
+
+
 def _search(question: str, manual_id: int | None, category: str | None,
-            history: list[dict] | None = None) -> tuple[str, list[dict]]:
-    """質問を検証し、関連する文章(距離が近いもの)を検索する。"""
+            history: list[dict] | None = None) -> tuple[str, list[dict], list[dict]]:
+    """質問を検証し、関連する文章(距離が近いもの)を検索する。
+    3つ目は、該当がなかったときの「近い資料」の候補(緩い距離で再検索したもの)。"""
     question = (question or "").strip()
     if not question:
         raise QuestionError("質問を入力してください。")
@@ -138,7 +163,7 @@ def _search(question: str, manual_id: int | None, category: str | None,
     ids = None  # None なら絞り込みなし
     if category is not None and category != "":
         ids = manual_service.manual_ids_in_category(category.strip())
-    hits = []
+    hits, loose = [], []
     if vector_store.count() > 0 and ids != []:  # 分類にマニュアルがなければ検索しない
         # 会話の続きは、直前の質問も含めて検索する(「それはいつまで?」だけでは探せないため)
         search_text = f"{history[-1]['question']} {question}" if history else question
@@ -152,13 +177,21 @@ def _search(question: str, manual_id: int | None, category: str | None,
             manual_id=manual_id, manual_ids=ids,
         )
         hits = rerank_service.rerank(search_text, hits, TOP_K)
-    return question, hits
+        if not hits:  # 該当なし → 緩い基準で、近い資料を探しておく
+            loose = search_service.multi_hybrid_search(
+                list(zip(texts, vectors)), top_k=RELATED_LIMIT * 3, max_distance=RELATED_MAX_DISTANCE,
+                manual_id=manual_id, manual_ids=ids,
+            )
+    return question, hits, loose
 
 
-def _finish(question: str, user_id: int, answer: str, hits: list[dict]) -> dict:
-    """回答を確定(NOT_FOUND判定・出典の決定)して履歴に保存する。"""
+def _finish(question: str, user_id: int, answer: str, hits: list[dict], loose: list[dict] | None = None) -> dict:
+    """回答を確定(NOT_FOUND判定・出典の決定)して履歴に保存する。
+    「資料にない」の場合は出典の代わりに、近い資料(related)を返す(履歴には保存しない)。"""
+    related: list[dict] = []
     if answer.startswith(NOT_FOUND):
         answer, sources = NOT_FOUND, []
+        related = _related_sources(hits or loose or [])
     else:
         sources = _cited_sources(answer, hits)
     with get_connection() as conn:
@@ -166,7 +199,7 @@ def _finish(question: str, user_id: int, answer: str, hits: list[dict]) -> dict:
             "INSERT INTO chat_history(user_id, question, answer, sources) VALUES (?,?,?,?)",
             (user_id, question, answer, json.dumps(sources, ensure_ascii=False)),
         ).lastrowid
-    return {"id": history_id, "question": question, "answer": answer, "sources": sources}
+    return {"id": history_id, "question": question, "answer": answer, "sources": sources, "related": related}
 
 
 def ask(question: str, user_id: int, manual_id: int | None = None, category: str | None = None,
@@ -175,10 +208,10 @@ def ask(question: str, user_id: int, manual_id: int | None = None, category: str
     両方指定した場合は、その分類の中のそのマニュアルだけが対象になる。
     previous_ids を渡すと、その過去のやり取り(本人のものだけ)を踏まえた「会話の続き」になる。"""
     history = load_conversation(previous_ids, user_id)
-    question, hits = _search(question, manual_id, category, history)
+    question, hits, loose = _search(question, manual_id, category, history)
     # 関連資料がなければAIを呼ばない(推測回答の防止)
     answer = _generate_answer(question, hits, history=history) if hits else NOT_FOUND
-    return _finish(question, user_id, answer, hits)
+    return _finish(question, user_id, answer, hits, loose)
 
 
 def ask_stream(question: str, user_id: int, manual_id: int | None = None, category: str | None = None,
@@ -186,15 +219,15 @@ def ask_stream(question: str, user_id: int, manual_id: int | None = None, catego
     """ask のストリーミング版。("delta", 文字列の断片) を順に返し、最後に ("done", 結果) を返す。
     最終的な回答・出典は done の内容が正(途中の断片は表示用)。失敗時は例外(ChatError など)。"""
     history = load_conversation(previous_ids, user_id)
-    question, hits = _search(question, manual_id, category, history)
+    question, hits, loose = _search(question, manual_id, category, history)
     if not hits:
-        yield "done", _finish(question, user_id, NOT_FOUND, hits)
+        yield "done", _finish(question, user_id, NOT_FOUND, hits, loose)
         return
     parts = []
     for piece in _generate_answer_stream(question, hits, history=history):
         parts.append(piece)
         yield "delta", piece
-    yield "done", _finish(question, user_id, "".join(parts).strip(), hits)
+    yield "done", _finish(question, user_id, "".join(parts).strip(), hits, loose)
 
 
 __all__ = ["ask", "ask_stream", "ChatError", "QuestionError", "EmbeddingError", "NOT_FOUND"]

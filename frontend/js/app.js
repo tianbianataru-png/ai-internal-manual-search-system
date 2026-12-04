@@ -252,6 +252,7 @@ $("ask-form").addEventListener("submit", async (e) => {
     }
     $("answer").textContent = "";
     $("sources").replaceChildren();
+    $("related-box").hidden = true;
     $("ask-rating").replaceChildren();
     $("ask-result").hidden = false;
     let finished = false;
@@ -262,6 +263,9 @@ $("ask-form").addEventListener("submit", async (e) => {
         finished = true;
         $("answer").textContent = data.answer; // 最終的な回答で置き換える
         renderSources($("sources"), data.sources);
+        const related = data.related || [];
+        $("related-box").hidden = !related.length;
+        renderSources($("related"), related);
         renderRating($("ask-rating"), data.id, null);
         conversation = [...conversation, data.id].slice(-MAX_TURNS);
         renderConversation();
