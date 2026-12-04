@@ -35,7 +35,8 @@ CREATE TABLE IF NOT EXISTS manuals (
     error_message TEXT,
     created_at  TEXT NOT NULL DEFAULT (datetime('now', 'localtime')),
     updated_at  TEXT,                                 -- 差し替えた日時(未更新ならNULL)
-    category    TEXT NOT NULL DEFAULT ''              -- 分類(例: 経理・人事)。空なら未分類
+    category    TEXT NOT NULL DEFAULT '',             -- 分類(例: 経理・人事)。空なら未分類
+    review_due  TEXT                                  -- 見直し期限(YYYY-MM-DD)。未設定ならNULL
 );
 CREATE INDEX IF NOT EXISTS idx_manuals_user ON manuals(user_id);
 
@@ -126,5 +127,7 @@ def init_db() -> None:
             conn.execute("ALTER TABLE manuals ADD COLUMN updated_at TEXT")
         if "category" not in cols:
             conn.execute("ALTER TABLE manuals ADD COLUMN category TEXT NOT NULL DEFAULT ''")
+        if "review_due" not in cols:
+            conn.execute("ALTER TABLE manuals ADD COLUMN review_due TEXT")
         if "version" not in cols:
             conn.execute("ALTER TABLE manuals ADD COLUMN version INTEGER NOT NULL DEFAULT 1")

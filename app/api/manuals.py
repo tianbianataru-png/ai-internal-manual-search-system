@@ -4,7 +4,7 @@ from fastapi.responses import FileResponse
 
 from app.api.deps import get_current_user, require_admin
 from app.config import get_settings
-from app.schemas.manual import CategoryIn, ManualOut, VersionOut
+from app.schemas.manual import CategoryIn, ManualOut, ReviewAlertsOut, ReviewDueIn, VersionOut
 from app.services import audit_service, manual_service
 from app.services.manual_service import ManualError
 
@@ -84,6 +84,22 @@ def change_category(manual_id: int, body: CategoryIn, request: Request, admin: d
     except ManualError as e:
         raise _http(e)
     audit_service.record("manual_category", request, user=admin, detail=f"{name} → {category or '未分類'}")
+
+
+@router.put("/{manual_id}/review-due", status_code=204)
+def change_review_due(manual_id: int, body: ReviewDueIn, request: Request, admin: dict = Depends(require_admin)):
+    """見直し期限を設定する(空・nullで解除)。"""
+    try:
+        name, due = manual_service.set_review_due(manual_id, body.review_due)
+    except ManualError as e:
+        raise _http(e)
+    audit_service.record("manual_review_due", request, user=admin, detail=f"{name} → {due or '解除'}")
+
+
+@router.get("/review-alerts", response_model=ReviewAlertsOut)
+def review_alerts(admin: dict = Depends(require_admin)):
+    """見直し期限が切れている / もうすぐ切れるマニュアル。管理者のみ。"""
+    return manual_service.review_alerts()
 
 
 @router.get("", response_model=list[ManualOut], dependencies=[Depends(get_current_user)])

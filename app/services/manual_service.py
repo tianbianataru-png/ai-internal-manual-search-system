@@ -1,6 +1,7 @@
 """マニュアルの登録(検証→保存→解析→ベクトル化→DB保存)・一覧・削除。"""
 import sqlite3
 import uuid
+from datetime import date, timedelta
 from pathlib import Path
 
 from app.chunking import split_sections
@@ -21,6 +22,7 @@ class ManualError(Exception):
 
 
 MAX_CATEGORY = 30
+REVIEW_ALERT_DAYS = 30  # 見直し期限の何日前から「もうすぐ期限」として知らせるか
 MAX_OLD_VERSIONS = 5  # 差し替え前の古い版を、マニュアルごとに何版まで残すか(超えたら古い順に元ファイルごと消す)
 
 
@@ -261,6 +263,38 @@ def set_category(manual_id: int, category: str) -> tuple[str, str]:
             raise ManualError("マニュアルが見つかりません。", 404)
         conn.execute("UPDATE manuals SET category=? WHERE id=?", (category, manual_id))
     return row["filename"], category
+
+
+def set_review_due(manual_id: int, review_due: str | None) -> tuple[str, str | None]:
+    """見直し期限(YYYY-MM-DD)を設定する。空・Noneで解除。戻り値は (ファイル名, 新しい期限)。"""
+    value = (review_due or "").strip()
+    if value:
+        try:
+            value = date.fromisoformat(value).isoformat()
+        except ValueError:
+            raise ManualError("期限は YYYY-MM-DD の形式で入力してください。")
+    with get_connection() as conn:
+        row = conn.execute("SELECT filename FROM manuals WHERE id=?", (manual_id,)).fetchone()
+        if row is None:
+            raise ManualError("マニュアルが見つかりません。", 404)
+        conn.execute("UPDATE manuals SET review_due=? WHERE id=?", (value or None, manual_id))
+    return row["filename"], value or None
+
+
+def review_alerts(today: date | None = None) -> dict:
+    """見直し期限が切れている / もうすぐ切れるマニュアルを返す(期限の近い順)。"""
+    today = today or date.today()
+    limit = (today + timedelta(days=REVIEW_ALERT_DAYS)).isoformat()
+    with get_connection() as conn:
+        rows = conn.execute(
+            "SELECT id, filename, category, review_due FROM manuals "
+            "WHERE review_due IS NOT NULL AND review_due <= ? ORDER BY review_due, id", (limit,)).fetchall()
+    overdue, soon = [], []
+    for r in rows:
+        days_left = (date.fromisoformat(r["review_due"]) - today).days
+        item = {**dict(r), "days_left": days_left}
+        (overdue if days_left < 0 else soon).append(item)
+    return {"overdue": overdue, "soon": soon, "alert_days": REVIEW_ALERT_DAYS}
 
 
 def manual_ids_in_category(category: str) -> list[int]:

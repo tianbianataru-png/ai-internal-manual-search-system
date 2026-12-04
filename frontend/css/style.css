@@ -40,6 +40,10 @@ form button:disabled { background: #99aabb; cursor: wait; }
 .sources .src-dl { display: inline-block; margin-top: 4px; font-size: 13px; }
 .sources .src-text { white-space: pre-wrap; margin-top: 4px; color: #444; font-size: 14px; }
 .message { padding: 10px 14px; border-radius: 6px; margin-bottom: 12px; background: #e6f4ea; }
+.message.warn { background: #fff4d6; color: #7a5200; }
+.message.warn a { color: inherit; font-weight: bold; cursor: pointer; }
+.due-over { color: #c00; font-weight: bold; }
+.due-soon { color: #b36b00; font-weight: bold; }
 .message.error { background: #fde8e8; color: #a11; }
 .hint, .meta { color: #666; font-size: 13px; }
 table { width: 100%; border-collapse: collapse; font-size: 14px; }

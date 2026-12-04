@@ -13,10 +13,29 @@ class ManualOut(BaseModel):
     updated_at: str | None = None  # 差し替えた日時(未更新ならなし)
     category: str = ""  # 分類(空なら未分類)
     version: int = 1  # 現在の版の番号(差し替えるたびに増える)
+    review_due: str | None = None  # 見直し期限(YYYY-MM-DD。未設定ならなし)
 
 
 class CategoryIn(BaseModel):
     category: str = ""
+
+
+class ReviewDueIn(BaseModel):
+    review_due: str | None = None  # YYYY-MM-DD。空・nullで解除
+
+
+class ReviewAlertOut(BaseModel):
+    id: int
+    filename: str
+    category: str = ""
+    review_due: str
+    days_left: int  # 期限までの日数(期限切れは負の数)
+
+
+class ReviewAlertsOut(BaseModel):
+    overdue: list[ReviewAlertOut]  # 期限切れ
+    soon: list[ReviewAlertOut]  # もうすぐ期限(REVIEW_ALERT_DAYS日以内)
+    alert_days: int
 
 
 class VersionOut(BaseModel):

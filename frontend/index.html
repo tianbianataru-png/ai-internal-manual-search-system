@@ -37,6 +37,7 @@
 
     <main>
       <div id="message" class="message" hidden></div>
+      <div id="review-banner" class="message warn" hidden></div>
 
       <section id="tab-ask" class="panel">
         <form id="ask-form">
@@ -72,7 +73,7 @@
         <p class="hint admin-only" hidden>PDF / Word(.docx) / Excel(.xlsx) / PowerPoint(.pptx) / テキスト(.txt)に対応しています。登録・削除は管理者のみ可能です。</p>
         <input id="manual-q" type="search" maxlength="100" placeholder="ファイル名・分類で絞り込み" autocomplete="off">
         <table>
-          <thead><tr><th>ファイル名</th><th>分類</th><th>種類</th><th>サイズ</th><th>状態</th><th>登録日時</th><th></th></tr></thead>
+          <thead><tr><th>ファイル名</th><th>分類</th><th>種類</th><th>サイズ</th><th>状態</th><th>登録日時</th><th>見直し期限</th><th></th></tr></thead>
           <tbody id="manual-list"></tbody>
         </table>
         <p id="manual-empty" class="hint" hidden>登録されたマニュアルはありません。</p>

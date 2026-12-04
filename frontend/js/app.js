@@ -155,6 +155,42 @@ function showApp(user) {
   $("ask-result").hidden = true;
   $("question").value = "";
   resetConversation();
+  loadReviewAlerts();
+}
+
+// 見直し期限が切れている・近いマニュアルを、管理者にだけ知らせる。
+async function loadReviewAlerts() {
+  const box = $("review-banner");
+  box.hidden = true;
+  if (!isAdmin()) return;
+  try {
+    const r = await api("/api/manuals/review-alerts");
+    if (!r.overdue.length && !r.soon.length) return;
+    const parts = [];
+    if (r.overdue.length) parts.push(`期限切れ ${r.overdue.length}件(${r.overdue.slice(0, 3).map((x) => x.filename).join("、")}${r.overdue.length > 3 ? " ほか" : ""})`);
+    if (r.soon.length) parts.push(`${r.alert_days}日以内に期限 ${r.soon.length}件(${r.soon.slice(0, 3).map((x) => x.filename).join("、")}${r.soon.length > 3 ? " ほか" : ""})`);
+    const link = el("a", "", "マニュアル一覧を開く");
+    link.addEventListener("click", () => document.querySelector('.tab[data-tab="manuals"]').click());
+    box.replaceChildren(`見直しが必要なマニュアルがあります: ${parts.join(" / ")} `, link);
+    box.hidden = false;
+  } catch (err) { /* 通知が出せなくても画面は使えるようにする */ }
+}
+
+// 見直し期限を設定する(空欄で解除)。
+async function changeReviewDue(m) {
+  const input = prompt(`「${m.filename}」の見直し期限を YYYY-MM-DD の形式で入力してください(空欄で解除)`, m.review_due || "");
+  if (input === null) return;
+  clearMessage();
+  try {
+    await api(`/api/manuals/${m.id}/review-due`, {
+      method: "PUT",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ review_due: input.trim() || null }),
+    });
+    showMessage("見直し期限を変更しました。");
+    loadManuals();
+    loadReviewAlerts();
+  } catch (err) { showMessage(err.message, true); }
 }
 
 $("login-form").addEventListener("submit", async (e) => {
@@ -304,6 +340,10 @@ async function loadManuals() {
       const st = el("td", m.status === "error" ? "status-error" : "",
         m.status === "ready" ? `登録済み(${m.chunk_count}件に分割)` : `失敗: ${m.error_message || ""}`);
       tr.append(st, el("td", "", m.updated_at ? `${m.created_at}(更新: ${m.updated_at})` : m.created_at));
+      const today = new Date(); today.setMinutes(today.getMinutes() - today.getTimezoneOffset());
+      const t = today.toISOString().slice(0, 10);
+      const dueCls = !m.review_due ? "" : m.review_due < t ? "due-over" : (new Date(m.review_due) - new Date(t)) / 864e5 <= 30 ? "due-soon" : "";
+      tr.append(el("td", dueCls, m.review_due ? `${m.review_due}${dueCls === "due-over" ? "(期限切れ)" : ""}` : "—"));
       const td = el("td");
       const dl = el("a", "dl", "ダウンロード");
       dl.href = `/api/manuals/${m.id}/file`;
@@ -315,6 +355,9 @@ async function loadManuals() {
         const ver = el("button", "danger plain", `版(${m.version || 1})`);
         ver.addEventListener("click", () => showVersions(m));
         td.append(ver, " ");
+        const due = el("button", "danger plain", "期限");
+        due.addEventListener("click", () => changeReviewDue(m));
+        td.append(due, " ");
         const cat = el("button", "danger plain", "分類");
         cat.addEventListener("click", () => changeCategory(m));
         td.append(cat, " ");
@@ -644,7 +687,7 @@ async function loadFeedback() {
 const AUDIT_LABELS = {
   login: "ログイン", login_failed: "ログイン失敗", logout: "ログアウト", password_change: "パスワード変更(本人)",
   user_create: "ユーザー追加", password_reset: "パスワードリセット(管理者)", user_delete: "ユーザー削除",
-  manual_upload: "マニュアル登録", manual_update: "マニュアル更新", manual_delete: "マニュアル削除", manual_category: "マニュアル分類変更", manual_restore: "マニュアルを前の版に戻す",
+  manual_upload: "マニュアル登録", manual_update: "マニュアル更新", manual_delete: "マニュアル削除", manual_category: "マニュアル分類変更", manual_restore: "マニュアルを前の版に戻す", manual_review_due: "見直し期限の変更",
   account_locked: "アカウントのロック(失敗の連続)", user_unlock: "ロック解除(管理者)", user_disable: "ユーザー停止", user_enable: "ユーザー再開", backup: "バックアップの作成",
 };
 const AUDIT_PAGE = 100;
