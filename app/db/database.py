@@ -55,6 +55,23 @@ CREATE TABLE IF NOT EXISTS manual_versions (
     UNIQUE(manual_id, version)
 );
 
+-- 部署(閲覧権限のグループ)。マニュアルに部署を付けると、その部署のメンバーと管理者だけが見られる(付けなければ全員)
+CREATE TABLE IF NOT EXISTS departments (
+    id         INTEGER PRIMARY KEY AUTOINCREMENT,
+    name       TEXT NOT NULL UNIQUE COLLATE NOCASE,
+    created_at TEXT NOT NULL DEFAULT (datetime('now', 'localtime'))
+);
+CREATE TABLE IF NOT EXISTS user_departments (
+    user_id       INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+    department_id INTEGER NOT NULL REFERENCES departments(id) ON DELETE CASCADE,
+    PRIMARY KEY (user_id, department_id)
+);
+CREATE TABLE IF NOT EXISTS manual_departments (
+    manual_id     INTEGER NOT NULL REFERENCES manuals(id) ON DELETE CASCADE,
+    department_id INTEGER NOT NULL REFERENCES departments(id) ON DELETE CASCADE,
+    PRIMARY KEY (manual_id, department_id)
+);
+
 CREATE TABLE IF NOT EXISTS chat_history (
     id         INTEGER PRIMARY KEY AUTOINCREMENT,
     user_id    INTEGER NOT NULL,

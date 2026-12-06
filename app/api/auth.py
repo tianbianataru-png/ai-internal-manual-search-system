@@ -3,7 +3,7 @@ from fastapi import APIRouter, Depends, HTTPException, Request, Response
 from app.api.deps import COOKIE_NAME, get_current_user
 from app.config import get_settings
 from app.schemas.auth import ChangePasswordIn, LoginIn, UserOut
-from app.services import audit_service, auth_service
+from app.services import audit_service, auth_service, department_service
 from app.services.auth_service import AuthError
 
 router = APIRouter(prefix="/api/auth", tags=["auth"])
@@ -33,7 +33,7 @@ def login(body: LoginIn, request: Request, response: Response):
         raise HTTPException(status_code=e.status_code, detail=str(e))
     audit_service.record("login", request, user=user)
     _set_session_cookie(response, token)
-    return user
+    return department_service.attach_to_users([user])[0]
 
 
 @router.post("/logout", status_code=204)
@@ -48,7 +48,7 @@ def logout(request: Request, response: Response):
 
 @router.get("/me", response_model=UserOut)
 def me(user: dict = Depends(get_current_user)):
-    return user
+    return department_service.attach_to_users([user])[0]
 
 
 @router.put("/password", status_code=204)

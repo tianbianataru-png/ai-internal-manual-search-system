@@ -95,10 +95,12 @@ document.querySelectorAll(".tab").forEach((btn) => {
     document.querySelectorAll(".tab").forEach((b) => b.classList.toggle("active", b === btn));
     document.querySelectorAll(".panel").forEach((p) => { p.hidden = p.id !== `tab-${btn.dataset.tab}`; });
     clearMessage();
+    $("dept-panel").hidden = true;
     if (btn.dataset.tab === "ask") loadScope();
     if (btn.dataset.tab === "manuals") loadManuals();
     if (btn.dataset.tab === "history") loadHistory();
     if (btn.dataset.tab === "users") loadUsers();
+    if (btn.dataset.tab === "departments") loadDepartments();
     if (btn.dataset.tab === "feedback") loadFeedback();
     if (btn.dataset.tab === "audit") loadAudit(true);
   });
@@ -327,6 +329,7 @@ async function loadManuals() {
     const all = await api("/api/manuals");
     const tbody = $("manual-list");
     tbody.replaceChildren();
+    if (isAdmin()) fillUploadDepartments();
     const opts = [...new Set(all.map((x) => x.category).filter(Boolean))].sort();
     $("category-options").replaceChildren(...opts.map((c) => new Option(c)));
     // 絞り込み(ファイル名・分類の部分一致。大文字小文字は区別しない。未分類は「未分類」で探せる)
@@ -336,7 +339,9 @@ async function loadManuals() {
     $("manual-empty").textContent = all.length && !list.length ? "条件に合うマニュアルはありません。" : "登録されたマニュアルはありません。";
     for (const m of list) {
       const tr = el("tr");
-      tr.append(el("td", "", m.filename), el("td", "", m.category || "未分類"), el("td", "", m.file_type), el("td", "", formatSize(m.file_size)));
+      tr.append(el("td", "", m.filename), el("td", "", m.category || "未分類"),
+        el("td", m.departments.length ? "" : "hint", m.departments.length ? m.departments.map((d) => d.name).join("、") : "全員"),
+        el("td", "", m.file_type), el("td", "", formatSize(m.file_size)));
       const st = el("td", m.status === "error" ? "status-error" : "",
         m.status === "ready" ? `登録済み(${m.chunk_count}件に分割)` : `失敗: ${m.error_message || ""}`);
       tr.append(st, el("td", "", m.updated_at ? `${m.created_at}(更新: ${m.updated_at})` : m.created_at));
@@ -358,6 +363,18 @@ async function loadManuals() {
         const due = el("button", "danger plain", "期限");
         due.addEventListener("click", () => changeReviewDue(m));
         td.append(due, " ");
+        const dep = el("button", "danger plain", "部署");
+        dep.addEventListener("click", () => pickDepartments(
+          `「${m.filename}」を見られる部署`, m.departments.map((d) => d.id),
+          "何も選ばないと全員が見られます。選ぶと、その部署のメンバーと管理者だけが見られます。",
+          async (ids) => {
+            await api(`/api/manuals/${m.id}/departments`, {
+              method: "PUT", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ department_ids: ids }),
+            });
+            showMessage("閲覧できる部署を変更しました。");
+            loadManuals();
+          }));
+        td.append(dep, " ");
         const cat = el("button", "danger plain", "分類");
         cat.addEventListener("click", () => changeCategory(m));
         td.append(cat, " ");
@@ -466,6 +483,7 @@ $("upload-form").addEventListener("submit", async (e) => {
     const fd = new FormData();
     fd.append("file", $("file").files[0]);
     fd.append("category", $("upload-category").value);
+    fd.append("department_ids", [...$("upload-depts").selectedOptions].map((o) => o.value).join(","));
     const m = await api("/api/manuals", { method: "POST", body: fd });
     if (m.status === "error") showMessage(`解析に失敗しました: ${m.error_message}`, true);
     else showMessage(`「${m.filename}」を登録しました。`);
@@ -687,7 +705,8 @@ async function loadFeedback() {
 const AUDIT_LABELS = {
   login: "ログイン", login_failed: "ログイン失敗", logout: "ログアウト", password_change: "パスワード変更(本人)",
   user_create: "ユーザー追加", password_reset: "パスワードリセット(管理者)", user_delete: "ユーザー削除",
-  manual_upload: "マニュアル登録", manual_update: "マニュアル更新", manual_delete: "マニュアル削除", manual_category: "マニュアル分類変更", manual_restore: "マニュアルを前の版に戻す", manual_review_due: "見直し期限の変更",
+  manual_upload: "マニュアル登録", manual_update: "マニュアル更新", manual_delete: "マニュアル削除", manual_category: "マニュアル分類変更", manual_restore: "マニュアルを前の版に戻す", manual_review_due: "見直し期限の変更", manual_departments: "マニュアルの閲覧部署の変更", user_departments: "ユーザーの所属部署の変更",
+  department_create: "部署の追加", department_rename: "部署名の変更", department_delete: "部署の削除",
   account_locked: "アカウントのロック(失敗の連続)", user_unlock: "ロック解除(管理者)", user_disable: "ユーザー停止", user_enable: "ユーザー再開", backup: "バックアップの作成",
 };
 const AUDIT_PAGE = 100;
@@ -731,6 +750,92 @@ async function loadAudit(reset) {
   } catch (err) { showMessage(err.message, true); }
 }
 
+// ---- 部署(管理者のみ) ----
+// 部署を選ぶ小さなパネル(ユーザーの所属・マニュアルの閲覧範囲の設定に共通で使う)。
+async function pickDepartments(title, selectedIds, hint, onSave) {
+  clearMessage();
+  try {
+    const depts = await api("/api/departments");
+    $("dept-panel-title").textContent = title;
+    $("dept-panel-hint").textContent = depts.length ? hint : "部署がまだありません。先に「部署」タブで追加してください。";
+    const box = $("dept-panel-list");
+    box.replaceChildren();
+    for (const d of depts) {
+      const lab = el("label");
+      const cb = document.createElement("input");
+      cb.type = "checkbox"; cb.value = String(d.id); cb.checked = selectedIds.includes(d.id);
+      lab.append(cb, " " + d.name);
+      box.append(lab);
+    }
+    $("dept-panel-save").onclick = async () => {
+      const ids = [...box.querySelectorAll("input:checked")].map((c) => Number(c.value));
+      try { await onSave(ids); $("dept-panel").hidden = true; }
+      catch (err) { showMessage(err.message, true); }
+    };
+    $("dept-panel").hidden = false;
+    $("dept-panel").scrollIntoView({ behavior: "smooth", block: "nearest" });
+  } catch (err) { showMessage(err.message, true); }
+}
+$("dept-panel-close").addEventListener("click", () => { $("dept-panel").hidden = true; });
+
+async function fillUploadDepartments() {
+  try {
+    const depts = await api("/api/departments");
+    const sel = $("upload-depts");
+    const keep = new Set([...sel.selectedOptions].map((o) => o.value));
+    sel.replaceChildren(...depts.map((d) => { const o = new Option(d.name, String(d.id)); o.selected = keep.has(String(d.id)); return o; }));
+    sel.hidden = depts.length === 0;
+  } catch (_) { /* 取得できなくても登録自体は可能 */ }
+}
+
+async function loadDepartments() {
+  try {
+    const list = await api("/api/departments");
+    const tbody = $("dept-list");
+    tbody.replaceChildren();
+    $("dept-empty").hidden = list.length > 0;
+    for (const d of list) {
+      const tr = el("tr");
+      tr.append(el("td", "", d.name), el("td", "", `${d.member_count}人`), el("td", "", `${d.manual_count}件`));
+      const td = el("td");
+      const ren = el("button", "danger plain", "名前変更");
+      ren.addEventListener("click", async () => {
+        const name = prompt("新しい部署名(30文字以内)", d.name);
+        if (name === null) return;
+        try {
+          await api(`/api/departments/${d.id}`, {
+            method: "PUT", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ name }),
+          });
+          loadDepartments();
+        } catch (err) { showMessage(err.message, true); }
+      });
+      td.append(ren, " ");
+      const del = el("button", "danger", "削除");
+      del.addEventListener("click", async () => {
+        if (!confirm(`部署「${d.name}」を削除しますか?(所属は外れます)`)) return;
+        try { await api(`/api/departments/${d.id}`, { method: "DELETE" }); loadDepartments(); }
+        catch (err) { showMessage(err.message, true); }
+      });
+      td.append(del);
+      tr.append(td);
+      tbody.append(tr);
+    }
+  } catch (err) { showMessage(err.message, true); }
+}
+
+$("dept-form").addEventListener("submit", async (e) => {
+  e.preventDefault();
+  clearMessage();
+  try {
+    await api("/api/departments", {
+      method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ name: $("new-dept").value }),
+    });
+    $("dept-form").reset();
+    showMessage("部署を追加しました。");
+    loadDepartments();
+  } catch (err) { showMessage(err.message, true); }
+});
+
 // ---- ユーザー管理(管理者のみ) ----
 async function loadUsers() {
   try {
@@ -739,7 +844,8 @@ async function loadUsers() {
     tbody.replaceChildren();
     for (const u of list) {
       const tr = el("tr");
-      tr.append(el("td", "", u.username), el("td", "", u.role === "admin" ? "管理者" : "一般"), el("td", "", u.created_at),
+      tr.append(el("td", "", u.username), el("td", "", u.role === "admin" ? "管理者" : "一般"),
+        el("td", "", u.departments.map((d) => d.name).join("、") || "—"), el("td", "", u.created_at),
         el("td", u.disabled || u.locked ? "audit-failed" : "", u.disabled ? "停止中" : u.locked ? "ロック中" : "正常"));
       const td = el("td");
       const pw = el("button", "danger plain", "パスワード変更");
@@ -756,6 +862,18 @@ async function loadUsers() {
         } catch (err) { showMessage(err.message, true); }
       });
       td.append(pw, " ");
+      const dep = el("button", "danger plain", "部署");
+      dep.addEventListener("click", () => pickDepartments(
+        `「${u.username}」の所属部署`, u.departments.map((d) => d.id),
+        u.role === "admin" ? "管理者は部署に関係なく、すべてのマニュアルを見られます。" : "所属する部署が付いたマニュアルを見られるようになります。",
+        async (ids) => {
+          await api(`/api/users/${u.id}/departments`, {
+            method: "PUT", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ department_ids: ids }),
+          });
+          showMessage("所属部署を変更しました。");
+          loadUsers();
+        }));
+      td.append(dep, " ");
       if (u.locked) {
         const un = el("button", "danger plain", "ロック解除");
         un.addEventListener("click", async () => {

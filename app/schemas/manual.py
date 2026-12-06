@@ -1,4 +1,6 @@
-from pydantic import BaseModel
+from pydantic import BaseModel, Field
+
+from app.schemas.department import DepartmentRef
 
 
 class ManualOut(BaseModel):
@@ -14,6 +16,7 @@ class ManualOut(BaseModel):
     category: str = ""  # 分類(空なら未分類)
     version: int = 1  # 現在の版の番号(差し替えるたびに増える)
     review_due: str | None = None  # 見直し期限(YYYY-MM-DD。未設定ならなし)
+    departments: list[DepartmentRef] = Field(default_factory=list)  # 閲覧できる部署(空なら全員)
 
 
 class CategoryIn(BaseModel):

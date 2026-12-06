@@ -4,8 +4,10 @@ from fastapi.responses import FileResponse
 
 from app.api.deps import get_current_user, require_admin
 from app.config import get_settings
+from app.schemas.department import DepartmentIdsIn
 from app.schemas.manual import CategoryIn, ManualOut, ReviewAlertsOut, ReviewDueIn, VersionOut
-from app.services import audit_service, manual_service
+from app.services import audit_service, department_service, manual_service
+from app.services.department_service import DepartmentError
 from app.services.manual_service import ManualError
 
 router = APIRouter(prefix="/api/manuals", tags=["manuals"])
@@ -17,9 +19,15 @@ def _http(e: ManualError) -> HTTPException:
 
 @router.post("", response_model=ManualOut, status_code=201)
 async def upload_manual(
-    file: UploadFile, request: Request, category: str = Form(""), admin: dict = Depends(require_admin)
+    file: UploadFile, request: Request, category: str = Form(""), department_ids: str = Form(""),
+    admin: dict = Depends(require_admin)
 ):
-    """マニュアルを登録する。解析に失敗した場合は status='error' と理由を返す。"""
+    """マニュアルを登録する。解析に失敗した場合は status='error' と理由を返す。
+    department_ids(カンマ区切り)を付けると、その部署と管理者だけが見られる(空なら全員)。"""
+    try:  # 料金のかかる解析の前に、部署の指定を確かめる
+        dept_ids = department_service.check_ids(department_service.parse_ids(department_ids))
+    except DepartmentError as e:
+        raise HTTPException(status_code=e.status_code, detail=str(e))
     s = get_settings()
     data = await file.read(s.max_upload_mb * 1024 * 1024 + 1)  # 上限+1バイトまでしか読まない
     try:
@@ -27,6 +35,10 @@ async def upload_manual(
         manual = await run_in_threadpool(manual_service.register_manual, file.filename or "", data, admin["id"], category)
     except ManualError as e:
         raise _http(e)
+    if dept_ids:
+        _, names = department_service.set_manual_departments(manual["id"], dept_ids)
+        manual = department_service.attach_to_manuals([manual])[0]
+        audit_service.record("manual_departments", request, user=admin, detail=f"{manual['filename']} → {'、'.join(names)}")
     audit_service.record("manual_upload", request, user=admin, detail=manual["filename"])
     return manual
 
@@ -86,6 +98,16 @@ def change_category(manual_id: int, body: CategoryIn, request: Request, admin: d
     audit_service.record("manual_category", request, user=admin, detail=f"{name} → {category or '未分類'}")
 
 
+@router.put("/{manual_id}/departments", status_code=204)
+def change_departments(manual_id: int, body: DepartmentIdsIn, request: Request, admin: dict = Depends(require_admin)):
+    """閲覧できる部署を設定する(空なら全員に公開)。"""
+    try:
+        name, names = department_service.set_manual_departments(manual_id, body.department_ids)
+    except DepartmentError as e:
+        raise HTTPException(status_code=e.status_code, detail=str(e))
+    audit_service.record("manual_departments", request, user=admin, detail=f"{name} → {'、'.join(names) or '全員'}")
+
+
 @router.put("/{manual_id}/review-due", status_code=204)
 def change_review_due(manual_id: int, body: ReviewDueIn, request: Request, admin: dict = Depends(require_admin)):
     """見直し期限を設定する(空・nullで解除)。"""
@@ -102,16 +124,19 @@ def review_alerts(admin: dict = Depends(require_admin)):
     return manual_service.review_alerts()
 
 
-@router.get("", response_model=list[ManualOut], dependencies=[Depends(get_current_user)])
-def list_manuals():
-    return manual_service.list_manuals()
+@router.get("", response_model=list[ManualOut])
+def list_manuals(user: dict = Depends(get_current_user)):
+    """見られるマニュアルの一覧(部署が付いたマニュアルは、その部署のメンバーと管理者だけ)。"""
+    return manual_service.list_manuals(for_user_id=user["id"])
 
 
-@router.get("/{manual_id}/file", dependencies=[Depends(get_current_user)])
-def download_manual(manual_id: int, inline: bool = False):
-    """登録されている元のファイルを返す(ログイン済みなら誰でも可。マニュアルは全員共通)。
+@router.get("/{manual_id}/file")
+def download_manual(manual_id: int, inline: bool = False, user: dict = Depends(get_current_user)):
+    """登録されている元のファイルを返す(見られるマニュアルだけ。見られないものは「見つかりません」)。
     inline=true で PDF はダウンロードせずブラウザの中で開く(URLの末尾に #page=3 を付けるとそのページが開く)。PDF以外は常にダウンロード。"""
     try:
+        if not department_service.can_access(user["id"], manual_id):
+            raise ManualError("マニュアルが見つかりません。", 404)
         path, name = manual_service.get_file(manual_id)
     except ManualError as e:
         raise _http(e)

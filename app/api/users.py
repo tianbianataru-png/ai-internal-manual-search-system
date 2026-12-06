@@ -3,7 +3,9 @@ from fastapi import APIRouter, Depends, HTTPException, Request
 
 from app.api.deps import require_admin
 from app.schemas.auth import DisabledIn, PasswordIn, UserCreate, UserOut
-from app.services import audit_service, auth_service
+from app.schemas.department import DepartmentIdsIn
+from app.services import audit_service, auth_service, department_service
+from app.services.department_service import DepartmentError
 from app.services.auth_service import AuthError
 
 router = APIRouter(prefix="/api/users", tags=["users"], dependencies=[Depends(require_admin)])
@@ -20,7 +22,7 @@ def _name_of(user_id: int) -> str:
 
 @router.get("", response_model=list[UserOut])
 def list_users():
-    return auth_service.list_users()
+    return department_service.attach_to_users(auth_service.list_users())
 
 
 @router.post("", response_model=UserOut, status_code=201)
@@ -31,6 +33,16 @@ def create_user(body: UserCreate, request: Request, admin: dict = Depends(requir
         raise _http(e)
     audit_service.record("user_create", request, user=admin, detail=f"{created['username']}({created['role']})")
     return created
+
+
+@router.put("/{user_id}/departments", status_code=204)
+def set_departments(user_id: int, body: DepartmentIdsIn, request: Request, admin: dict = Depends(require_admin)):
+    """ユーザーの所属部署を設定する(丸ごと入れ替え)。"""
+    try:
+        name, names = department_service.set_user_departments(user_id, body.department_ids)
+    except DepartmentError as e:
+        raise HTTPException(status_code=e.status_code, detail=str(e))
+    audit_service.record("user_departments", request, user=admin, detail=f"{name} → {'、'.join(names) or 'なし'}")
 
 
 @router.put("/{user_id}/password", status_code=204)

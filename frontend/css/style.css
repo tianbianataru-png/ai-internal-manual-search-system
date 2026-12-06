@@ -66,3 +66,10 @@ th, td { text-align: left; padding: 8px; border-bottom: 1px solid #e3e3e3; }
 .stats { display: flex; gap: 12px; flex-wrap: wrap; margin-bottom: 8px; }
 .stats .stat { background: #f0f5ff; border-radius: 8px; padding: 10px 16px; min-width: 110px; }
 .stats .stat b { display: block; font-size: 22px; }
+
+.dept-panel { margin-bottom: 12px; border: 2px solid #1f6feb; }
+.dept-checks { display: flex; flex-wrap: wrap; gap: 6px 18px; margin: 8px 0; }
+.dept-checks label { font-size: 14px; }
+.dept-panel button { padding: 6px 16px; border: 0; border-radius: 6px; cursor: pointer; background: #1f6feb; color: #fff; }
+.dept-panel .plain-btn { background: #888; }
+#upload-depts { vertical-align: top; font: inherit; }

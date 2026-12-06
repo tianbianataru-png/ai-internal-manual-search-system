@@ -9,7 +9,7 @@ from app.config import get_settings
 from app.db import vector_store
 from app.db.database import get_connection
 from app.parsers import ParseError, parse_file
-from app.services import ocr
+from app.services import department_service, ocr
 from app.services.embedding import EmbeddingError, embed_texts
 
 
@@ -142,7 +142,7 @@ def register_manual(filename: str, data: bytes, user_id: int, category: str = ""
             (status, chunk_count, error, manual_id),
         )
         row = conn.execute("SELECT * FROM manuals WHERE id=?", (manual_id,)).fetchone()
-    return _row_to_dict(row)
+    return department_service.attach_to_manuals([_row_to_dict(row)])[0]
 
 
 def _remove_file(path) -> None:
@@ -209,7 +209,7 @@ def update_manual(manual_id: int, filename: str, data: bytes, user_id: int) -> t
         _remove_file(old["stored_path"])
     for path in pruned:
         _remove_file(path)
-    return _row_to_dict(row), old["filename"]
+    return department_service.attach_to_manuals([_row_to_dict(row)])[0], old["filename"]
 
 
 def list_versions(manual_id: int) -> list[dict]:
@@ -304,11 +304,17 @@ def manual_ids_in_category(category: str) -> list[int]:
     return [r["id"] for r in rows]
 
 
-def list_manuals() -> list[dict]:
-    """マニュアルは全社共通。全員が閲覧でき、登録・削除は管理者だけ(API側で制限)。"""
+def list_manuals(for_user_id: int | None = None) -> list[dict]:
+    """マニュアルの一覧。for_user_id を渡すと、そのユーザーが見られるものだけ(管理者は全部。部署の制限は department_service)。
+    登録・削除は管理者だけ(API側で制限)。"""
     with get_connection() as conn:
         rows = conn.execute("SELECT * FROM manuals ORDER BY id DESC").fetchall()
-    return [_row_to_dict(r) for r in rows]
+    out = department_service.attach_to_manuals([_row_to_dict(r) for r in rows])
+    if for_user_id is not None:
+        allowed = department_service.accessible_manual_ids(for_user_id)
+        if allowed is not None:
+            out = [m for m in out if m["id"] in set(allowed)]
+    return out
 
 
 def get_file(manual_id: int) -> tuple[Path, str]:

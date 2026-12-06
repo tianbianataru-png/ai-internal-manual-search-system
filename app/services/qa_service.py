@@ -7,7 +7,7 @@ from openai import OpenAI
 from app.config import get_settings
 from app.db import vector_store
 from app.db.database import get_connection
-from app.services import manual_service, query_expansion, rerank_service, search_service, usage_service
+from app.services import department_service, manual_service, query_expansion, rerank_service, search_service, usage_service
 from app.services.embedding import EmbeddingError, embed_query, embed_texts
 
 TOP_K = 5
@@ -151,7 +151,7 @@ def _related_sources(hits: list[dict]) -> list[dict]:
 
 
 def _search(question: str, manual_id: int | None, category: str | None,
-            history: list[dict] | None = None) -> tuple[str, list[dict], list[dict]]:
+            history: list[dict] | None = None, user_id: int | None = None) -> tuple[str, list[dict], list[dict]]:
     """質問を検証し、関連する文章(距離が近いもの)を検索する。
     3つ目は、該当がなかったときの「近い資料」の候補(緩い距離で再検索したもの)。"""
     question = (question or "").strip()
@@ -163,6 +163,10 @@ def _search(question: str, manual_id: int | None, category: str | None,
     ids = None  # None なら絞り込みなし
     if category is not None and category != "":
         ids = manual_service.manual_ids_in_category(category.strip())
+    if user_id is not None:  # 部署の制限: そのユーザーが見られるマニュアルだけを検索対象にする(管理者は制限なし)
+        allowed = department_service.accessible_manual_ids(user_id)
+        if allowed is not None:
+            ids = allowed if ids is None else [i for i in ids if i in set(allowed)]
     hits, loose = [], []
     if vector_store.count() > 0 and ids != []:  # 分類にマニュアルがなければ検索しない
         # 会話の続きは、直前の質問も含めて検索する(「それはいつまで?」だけでは探せないため)
@@ -208,7 +212,7 @@ def ask(question: str, user_id: int, manual_id: int | None = None, category: str
     両方指定した場合は、その分類の中のそのマニュアルだけが対象になる。
     previous_ids を渡すと、その過去のやり取り(本人のものだけ)を踏まえた「会話の続き」になる。"""
     history = load_conversation(previous_ids, user_id)
-    question, hits, loose = _search(question, manual_id, category, history)
+    question, hits, loose = _search(question, manual_id, category, history, user_id)
     # 関連資料がなければAIを呼ばない(推測回答の防止)
     answer = _generate_answer(question, hits, history=history) if hits else NOT_FOUND
     return _finish(question, user_id, answer, hits, loose)
@@ -219,7 +223,7 @@ def ask_stream(question: str, user_id: int, manual_id: int | None = None, catego
     """ask のストリーミング版。("delta", 文字列の断片) を順に返し、最後に ("done", 結果) を返す。
     最終的な回答・出典は done の内容が正(途中の断片は表示用)。失敗時は例外(ChatError など)。"""
     history = load_conversation(previous_ids, user_id)
-    question, hits, loose = _search(question, manual_id, category, history)
+    question, hits, loose = _search(question, manual_id, category, history, user_id)
     if not hits:
         yield "done", _finish(question, user_id, NOT_FOUND, hits, loose)
         return

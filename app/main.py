@@ -11,6 +11,7 @@ from app.api.ask import router as ask_router
 from app.api.audit import router as audit_router
 from app.api.auth import router as auth_router
 from app.api.backup import router as backup_router
+from app.api.departments import router as departments_router
 from app.api.feedback import router as feedback_router
 from app.api.history import router as history_router
 from app.api.manuals import router as manuals_router
@@ -30,6 +31,7 @@ FRONTEND_DIR = Path(__file__).resolve().parent.parent / "frontend"
 app = FastAPI(title="AI社内マニュアル検索システム", lifespan=lifespan)
 app.include_router(auth_router)
 app.include_router(users_router)
+app.include_router(departments_router)
 app.include_router(manuals_router)
 app.include_router(ask_router)
 app.include_router(history_router)
