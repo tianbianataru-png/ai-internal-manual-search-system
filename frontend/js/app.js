@@ -752,6 +752,13 @@ async function loadAudit(reset) {
 }
 
 // ---- 自動取り込み(管理者のみ) ----
+// 取り込み結果の文章(「0件」だけでは理由が分からないので、調べた数・変更なし・見送りも出す)
+function importSummary(l) {
+  if (!l.found) return "取り込める形式(PDF・Word・Excel・PowerPoint・テキスト)のファイルが、取り込みフォルダに見つかりませんでした。";
+  const parts = [`${l.found}個のファイルを調べました`, `新規 ${l.added}件`, `更新 ${l.updated}件`, `変更なし ${l.unchanged}件`, `失敗 ${l.failed}件`];
+  if (l.waiting) parts.push(`コピー中の可能性があり見送り ${l.waiting}件(30秒ほど待って、もう一度実行してください)`);
+  return parts.join(" / ");
+}
 const IMP_STATE = { ok: "取り込み済み", error: "失敗", missing: "ファイルなし(マニュアルは残っています)", deleted: "マニュアル削除済み(ファイルが変わるまで取り込みません)" };
 async function loadImports() {
   try {
@@ -762,7 +769,7 @@ async function loadImports() {
     $("imp-actions").hidden = !st.enabled;
     const l = st.last_scan;
     $("imp-last").textContent = l
-      ? `前回(${l.at}): 新規 ${l.added}件 / 更新 ${l.updated}件 / 変更なし ${l.unchanged}件 / 失敗 ${l.failed}件` + (l.waiting ? ` / コピー中の可能性があり見送り ${l.waiting}件` : "")
+      ? `前回(${l.at}): ${importSummary(l)}`
       : (st.enabled ? "このサーバーの起動後、まだ取り込みを行っていません。" : "");
     const errs = $("imp-errors");
     errs.replaceChildren(...(l ? l.errors : []).map((t) => el("li", "audit-failed", t)));
@@ -786,7 +793,7 @@ async function runImport(retry) {
     const r = await api("/api/imports/scan", {
       method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ retry_failed: retry }),
     });
-    showMessage(`取り込みました(新規 ${r.added}件 / 更新 ${r.updated}件 / 失敗 ${r.failed}件)。`, r.failed > 0);
+    showMessage(importSummary(r), r.failed > 0 || r.waiting > 0 || !r.found);
     loadImports();
   } catch (err) { showMessage(err.message, true); }
   finally { for (const id of ["imp-scan", "imp-retry"]) $(id).disabled = false; }

@@ -125,7 +125,7 @@ def scan(retry_failed: bool = False) -> dict:
 def _scan(root: Path, retry_failed: bool) -> dict:
     s = get_settings()
     allowed = {e.strip() for e in s.allowed_extensions.split(",")}
-    r = {"added": 0, "updated": 0, "unchanged": 0, "failed": 0, "waiting": 0, "errors": []}
+    r = {"found": 0, "added": 0, "updated": 0, "unchanged": 0, "failed": 0, "waiting": 0, "errors": []}
     admin_id = _pick_admin()
     if admin_id is None:
         raise ImportError_("管理者のユーザーがいないため取り込めません。")
@@ -133,7 +133,9 @@ def _scan(root: Path, retry_failed: bool) -> dict:
     seen: set[str] = set()
     now = time.time()
 
-    for path in _list_files(root, allowed):
+    files = _list_files(root, allowed)
+    r["found"] = len(files)  # 取り込み対象(対応する拡張子)のファイル数
+    for path in files:
         rel = path.relative_to(root).as_posix()
         seen.add(rel)
         try:

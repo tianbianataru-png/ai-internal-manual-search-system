@@ -49,7 +49,7 @@ def test_new_files_registered_with_category_and_department(env):
     _put(env, "readme.md")  # 対象外の拡張子は無視
     _put(env, "~$temp.txt")  # 一時ファイルは無視
     r = import_service.scan()
-    assert r["added"] == 4 and r["failed"] == 0
+    assert r["added"] == 4 and r["failed"] == 0 and r["found"] == 4  # 対象外の拡張子・一時ファイルは数えない
     m = _manuals(admin)
     assert set(m) == {"top.txt", "a.txt", "b.txt", "c.txt"}
     assert m["top.txt"]["category"] == "" and m["top.txt"]["departments"] == []
@@ -128,7 +128,8 @@ def test_recently_modified_file_waits(env, monkeypatch):
     make_client("admin", "admin")
     monkeypatch.setattr(get_settings(), "import_settle_seconds", 3600)
     _put(env, "a.txt")
-    assert import_service.scan()["waiting"] == 1
+    r = import_service.scan()
+    assert r["waiting"] == 1 and r["found"] == 1
     old = time.time() - 7200
     os.utime(env / "a.txt", (old, old))
     assert import_service.scan()["added"] == 1
@@ -144,6 +145,14 @@ def test_move_or_rename_keeps_manual(env):
     assert r["updated"] == 1 and r["added"] == 0
     assert len(admin.get("/api/manuals").json()) == 1
     assert [s["rel_path"] for s in import_service.list_sources()] == ["sub/b.txt"]
+
+
+def test_empty_folder_reports_zero_found(env):
+    make_client("admin", "admin")
+    (env / "経理").mkdir()
+    _put(env, "memo.md")
+    r = import_service.scan()
+    assert r["found"] == 0 and r["added"] == 0
 
 
 def test_missing_file_keeps_manual(env):
