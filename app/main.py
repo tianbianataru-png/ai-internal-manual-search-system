@@ -13,17 +13,21 @@ from app.api.auth import router as auth_router
 from app.api.backup import router as backup_router
 from app.api.departments import router as departments_router
 from app.api.feedback import router as feedback_router
+from app.api.imports import router as imports_router
 from app.api.history import router as history_router
 from app.api.manuals import router as manuals_router
 from app.api.users import router as users_router
 from app.config import get_settings
 from app.db.database import init_db
+from app.services import import_service
 
 
 @asynccontextmanager
 async def lifespan(app: FastAPI):
     init_db()  # 起動時にテーブルを用意する
+    import_service.start_background()  # IMPORT_DIR があれば、共有フォルダの自動取り込みを始める
     yield
+    import_service.stop_background()
 
 
 FRONTEND_DIR = Path(__file__).resolve().parent.parent / "frontend"
@@ -32,6 +36,7 @@ app = FastAPI(title="AI社内マニュアル検索システム", lifespan=lifesp
 app.include_router(auth_router)
 app.include_router(users_router)
 app.include_router(departments_router)
+app.include_router(imports_router)
 app.include_router(manuals_router)
 app.include_router(ask_router)
 app.include_router(history_router)

@@ -101,6 +101,7 @@ document.querySelectorAll(".tab").forEach((btn) => {
     if (btn.dataset.tab === "history") loadHistory();
     if (btn.dataset.tab === "users") loadUsers();
     if (btn.dataset.tab === "departments") loadDepartments();
+    if (btn.dataset.tab === "imports") loadImports();
     if (btn.dataset.tab === "feedback") loadFeedback();
     if (btn.dataset.tab === "audit") loadAudit(true);
   });
@@ -706,7 +707,7 @@ const AUDIT_LABELS = {
   login: "ログイン", login_failed: "ログイン失敗", logout: "ログアウト", password_change: "パスワード変更(本人)",
   user_create: "ユーザー追加", password_reset: "パスワードリセット(管理者)", user_delete: "ユーザー削除",
   manual_upload: "マニュアル登録", manual_update: "マニュアル更新", manual_delete: "マニュアル削除", manual_category: "マニュアル分類変更", manual_restore: "マニュアルを前の版に戻す", manual_review_due: "見直し期限の変更", manual_departments: "マニュアルの閲覧部署の変更", user_departments: "ユーザーの所属部署の変更",
-  department_create: "部署の追加", department_rename: "部署名の変更", department_delete: "部署の削除",
+  department_create: "部署の追加", department_rename: "部署名の変更", department_delete: "部署の削除", manual_import: "自動取り込み",
   account_locked: "アカウントのロック(失敗の連続)", user_unlock: "ロック解除(管理者)", user_disable: "ユーザー停止", user_enable: "ユーザー再開", backup: "バックアップの作成",
 };
 const AUDIT_PAGE = 100;
@@ -749,6 +750,49 @@ async function loadAudit(reset) {
     $("audit-more").hidden = rows.length < AUDIT_PAGE;
   } catch (err) { showMessage(err.message, true); }
 }
+
+// ---- 自動取り込み(管理者のみ) ----
+const IMP_STATE = { ok: "取り込み済み", error: "失敗", missing: "ファイルなし(マニュアルは残っています)", deleted: "マニュアル削除済み(ファイルが変わるまで取り込みません)" };
+async function loadImports() {
+  try {
+    const st = await api("/api/imports");
+    $("imp-status").textContent = !st.enabled
+      ? "自動取り込みは無効です。.env の IMPORT_DIR に取り込むフォルダを設定して、サーバーを再起動してください。"
+      : `取り込みフォルダ: ${st.directory}${st.directory_exists ? "" : "(フォルダが見つかりません)"} / ${st.interval_minutes}分ごとに自動で調べます`;
+    $("imp-actions").hidden = !st.enabled;
+    const l = st.last_scan;
+    $("imp-last").textContent = l
+      ? `前回(${l.at}): 新規 ${l.added}件 / 更新 ${l.updated}件 / 変更なし ${l.unchanged}件 / 失敗 ${l.failed}件` + (l.waiting ? ` / コピー中の可能性があり見送り ${l.waiting}件` : "")
+      : (st.enabled ? "このサーバーの起動後、まだ取り込みを行っていません。" : "");
+    const errs = $("imp-errors");
+    errs.replaceChildren(...(l ? l.errors : []).map((t) => el("li", "audit-failed", t)));
+    const tbody = $("imp-list");
+    tbody.replaceChildren();
+    $("imp-empty").hidden = st.sources.length > 0;
+    for (const s of st.sources) {
+      const tr = el("tr");
+      tr.append(el("td", "", s.rel_path), el("td", "", s.manual_name || "—"),
+        el("td", s.state === "error" ? "audit-failed" : "", IMP_STATE[s.state] + (s.state === "error" && s.message ? `: ${s.message}` : "")),
+        el("td", "", s.imported_at));
+      tbody.append(tr);
+    }
+  } catch (err) { showMessage(err.message, true); }
+}
+async function runImport(retry) {
+  clearMessage();
+  showMessage("取り込み中です(ファイルが多いと時間がかかります)...");
+  for (const id of ["imp-scan", "imp-retry"]) $(id).disabled = true;
+  try {
+    const r = await api("/api/imports/scan", {
+      method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ retry_failed: retry }),
+    });
+    showMessage(`取り込みました(新規 ${r.added}件 / 更新 ${r.updated}件 / 失敗 ${r.failed}件)。`, r.failed > 0);
+    loadImports();
+  } catch (err) { showMessage(err.message, true); }
+  finally { for (const id of ["imp-scan", "imp-retry"]) $(id).disabled = false; }
+}
+$("imp-scan").addEventListener("click", () => runImport(false));
+$("imp-retry").addEventListener("click", () => runImport(true));
 
 // ---- 部署(管理者のみ) ----
 // 部署を選ぶ小さなパネル(ユーザーの所属・マニュアルの閲覧範囲の設定に共通で使う)。

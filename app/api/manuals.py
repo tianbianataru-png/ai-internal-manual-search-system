@@ -32,12 +32,11 @@ async def upload_manual(
     data = await file.read(s.max_upload_mb * 1024 * 1024 + 1)  # 上限+1バイトまでしか読まない
     try:
         # OCRなどで時間がかかることがあるので、他の人のリクエストを止めないよう別スレッドで実行する
-        manual = await run_in_threadpool(manual_service.register_manual, file.filename or "", data, admin["id"], category)
+        manual = await run_in_threadpool(manual_service.register_manual, file.filename or "", data, admin["id"], category, dept_ids)
     except ManualError as e:
         raise _http(e)
     if dept_ids:
-        _, names = department_service.set_manual_departments(manual["id"], dept_ids)
-        manual = department_service.attach_to_manuals([manual])[0]
+        names = [d["name"] for d in manual["departments"]]
         audit_service.record("manual_departments", request, user=admin, detail=f"{manual['filename']} → {'、'.join(names)}")
     audit_service.record("manual_upload", request, user=admin, detail=manual["filename"])
     return manual

@@ -108,8 +108,10 @@ def reindex_all() -> list[dict]:
     return results
 
 
-def register_manual(filename: str, data: bytes, user_id: int, category: str = "") -> dict:
-    """マニュアルを登録する(user_id は登録した管理者)。解析に失敗した場合も記録を残し、status='error' で返す。"""
+def register_manual(filename: str, data: bytes, user_id: int, category: str = "",
+                    department_ids: list[int] | None = None) -> dict:
+    """マニュアルを登録する(user_id は登録した管理者)。解析に失敗した場合も記録を残し、status='error' で返す。
+    department_ids を渡すと、マニュアルの作成と同時に閲覧できる部署を設定する(検索できるようになる前に制限がかかる)。"""
     ext = validate_upload(filename, data)
     category = normalize_category(category)
     s = get_settings()
@@ -123,6 +125,8 @@ def register_manual(filename: str, data: bytes, user_id: int, category: str = ""
             "INSERT INTO manuals(user_id, filename, stored_path, file_type, file_size, category) VALUES (?,?,?,?,?,?)",
             (user_id, display_name, str(stored), ext, len(data), category),
         ).lastrowid
+        for did in department_ids or []:
+            conn.execute("INSERT INTO manual_departments(manual_id, department_id) VALUES (?,?)", (manual_id, did))
 
     status, chunk_count, error = "ready", 0, None
     try:

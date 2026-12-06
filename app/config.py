@@ -48,6 +48,11 @@ class Settings(BaseSettings):
     max_upload_mb: int = 20
     allowed_extensions: str = "pdf,docx,txt,xlsx,pptx"
 
+    # 自動取り込み(共有フォルダ監視): このフォルダ(サブフォルダ含む)のファイルを定期的に調べ、新規は登録・変更は更新する。空なら無効
+    import_dir: str = ""
+    import_interval_minutes: int = 10  # 調べる間隔(分)
+    import_settle_seconds: int = 30  # 更新から、この秒数がたったファイルだけ取り込む(コピー途中の取り込みを防ぐ)
+
     # ログイン
     session_hours: int = 8
     cookie_secure: bool = False  # HTTPSで公開するときは true にする

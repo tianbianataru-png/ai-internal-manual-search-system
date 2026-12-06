@@ -72,6 +72,18 @@ CREATE TABLE IF NOT EXISTS manual_departments (
     PRIMARY KEY (manual_id, department_id)
 );
 
+-- 自動取り込み(共有フォルダ監視)で見たファイルの記録。同じ内容を何度も取り込まないため、内容のハッシュを覚えておく
+-- マニュアルが削除されたら manual_id は NULL になり、そのファイルが変更されるまで取り込み直さない
+CREATE TABLE IF NOT EXISTS import_sources (
+    id          INTEGER PRIMARY KEY AUTOINCREMENT,
+    rel_path    TEXT NOT NULL UNIQUE,                       -- 取り込みフォルダからの相対パス(/区切り)
+    manual_id   INTEGER REFERENCES manuals(id) ON DELETE SET NULL,
+    file_hash   TEXT NOT NULL,
+    status      TEXT NOT NULL DEFAULT 'ok',                 -- ok / error
+    message     TEXT NOT NULL DEFAULT '',
+    imported_at TEXT NOT NULL DEFAULT (datetime('now', 'localtime'))
+);
+
 CREATE TABLE IF NOT EXISTS chat_history (
     id         INTEGER PRIMARY KEY AUTOINCREMENT,
     user_id    INTEGER NOT NULL,

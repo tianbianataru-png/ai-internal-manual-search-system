@@ -73,3 +73,6 @@ th, td { text-align: left; padding: 8px; border-bottom: 1px solid #e3e3e3; }
 .dept-panel button { padding: 6px 16px; border: 0; border-radius: 6px; cursor: pointer; background: #1f6feb; color: #fff; }
 .dept-panel .plain-btn { background: #888; }
 #upload-depts { vertical-align: top; font: inherit; }
+
+#tab-imports .row button { padding: 8px 16px; border: 0; border-radius: 6px; cursor: pointer; background: #1f6feb; color: #fff; margin-right: 8px; }
+#tab-imports .row button:disabled { background: #99aabb; cursor: wait; }

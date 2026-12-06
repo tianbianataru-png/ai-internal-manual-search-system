@@ -29,6 +29,7 @@
         <button class="tab" data-tab="history">質問履歴</button>
         <button class="tab admin-only" data-tab="users" hidden>ユーザー管理</button>
         <button class="tab admin-only" data-tab="departments" hidden>部署</button>
+        <button class="tab admin-only" data-tab="imports" hidden>自動取り込み</button>
         <button class="tab admin-only" data-tab="feedback" hidden>回答の評価</button>
         <button class="tab admin-only" data-tab="audit" hidden>操作ログ</button>
         <button class="tab admin-only" data-tab="backup" hidden>バックアップ</button>
@@ -216,6 +217,22 @@
           <tbody id="dept-list"></tbody>
         </table>
         <p id="dept-empty" class="hint" hidden>部署はまだありません。</p>
+      </section>
+
+      <section id="tab-imports" class="panel" hidden>
+        <p id="imp-status" class="hint"></p>
+        <div id="imp-actions" class="row">
+          <button type="button" id="imp-scan">今すぐ取り込む</button>
+          <button type="button" id="imp-retry">失敗分も再試行して取り込む</button>
+        </div>
+        <p id="imp-last" class="hint"></p>
+        <ul id="imp-errors" class="history"></ul>
+        <table>
+          <thead><tr><th>ファイル(取り込みフォルダからの場所)</th><th>マニュアル</th><th>状態</th><th>最終処理</th></tr></thead>
+          <tbody id="imp-list"></tbody>
+        </table>
+        <p id="imp-empty" class="hint" hidden>取り込んだファイルはまだありません。</p>
+        <p class="hint">取り込みフォルダのファイルを定期的に調べ、新しいファイルは登録、内容が変わったファイルはマニュアルの更新(古い版は版管理に残ります)をします。直下のサブフォルダ名が分類になり、同じ名前の部署があれば、その部署だけが見られるマニュアルになります(分類・部署は新規登録のときだけ付けます)。フォルダからファイルが消えても、マニュアルは削除されません。画面から削除したマニュアルは、ファイルが変更されるまで取り込み直しません。設定(フォルダ・間隔)は .env で行います。</p>
       </section>
 
       <section id="tab-users" class="panel" hidden>
