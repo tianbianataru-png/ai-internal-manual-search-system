@@ -76,3 +76,12 @@ th, td { text-align: left; padding: 8px; border-bottom: 1px solid #e3e3e3; }
 
 #tab-imports .row button { padding: 8px 16px; border: 0; border-radius: 6px; cursor: pointer; background: #1f6feb; color: #fff; margin-right: 8px; }
 #tab-imports .row button:disabled { background: #99aabb; cursor: wait; }
+
+.faq-form label { display: block; margin-bottom: 12px; font-size: 14px; }
+.faq-form input, .faq-form select { display: block; width: 100%; padding: 8px; margin-top: 4px; font: inherit; border: 1px solid #bbb; border-radius: 6px; }
+.faq-form textarea { margin-top: 4px; }
+.faq-form .row button, #tab-faqs .row button { padding: 8px 16px; border: 0; border-radius: 6px; cursor: pointer; background: #1f6feb; color: #fff; margin-right: 8px; }
+.faq-form .plain-btn { background: #888; }
+#tab-faqs .row { display: flex; gap: 8px; align-items: center; }
+#faq-test-q { flex: 1; padding: 8px; font: inherit; border: 1px solid #bbb; border-radius: 6px; }
+.faq-ans { white-space: pre-wrap; max-height: 5em; overflow: auto; }

@@ -29,6 +29,7 @@
         <button class="tab" data-tab="history">質問履歴</button>
         <button class="tab admin-only" data-tab="users" hidden>ユーザー管理</button>
         <button class="tab admin-only" data-tab="departments" hidden>部署</button>
+        <button class="tab admin-only" data-tab="faqs" hidden>FAQ</button>
         <button class="tab admin-only" data-tab="imports" hidden>自動取り込み</button>
         <button class="tab admin-only" data-tab="feedback" hidden>回答の評価</button>
         <button class="tab admin-only" data-tab="audit" hidden>操作ログ</button>
@@ -63,6 +64,7 @@
         <div id="ask-result" hidden>
           <h2>回答</h2>
           <div id="answer" class="answer"></div>
+          <p id="faq-note" class="hint" hidden>これは、管理者が登録したFAQの回答です(AIが資料から作った回答ではありません)。内容が違う・古いと感じたら、「役に立たなかった」を押してください。</p>
           <div id="ask-rating" class="rating"></div>
           <h3>出典</h3>
           <ul id="sources" class="sources"></ul>
@@ -180,7 +182,7 @@
           <button type="button" id="un-evalset">検索評価用の評価セットをダウンロード</button>
         </div>
         <table>
-          <thead><tr><th>質問</th><th>回数</th><th>聞いた人数</th><th>最後に聞かれた日時</th></tr></thead>
+          <thead><tr><th>質問</th><th>回数</th><th>聞いた人数</th><th>最後に聞かれた日時</th><th></th></tr></thead>
           <tbody id="ung-list"></tbody>
         </table>
         <p id="ung-empty" class="hint" hidden>回答できなかった質問はありません。</p>
@@ -213,10 +215,38 @@
           <button type="submit">追加</button>
         </form>
         <table>
-          <thead><tr><th>部署名</th><th>所属ユーザー</th><th>閲覧範囲に使うマニュアル</th><th></th></tr></thead>
+          <thead><tr><th>部署名</th><th>所属ユーザー</th><th>閲覧範囲に使っている数</th><th></th></tr></thead>
           <tbody id="dept-list"></tbody>
         </table>
         <p id="dept-empty" class="hint" hidden>部署はまだありません。</p>
+      </section>
+
+      <section id="tab-faqs" class="panel" hidden>
+        <p class="hint">「この質問には、この回答」と登録しておくと、近い質問(言い換え含む)が来たとき、AIを使わずこの回答をそのまま返します(回答には「FAQ」の出典が付き、評価もできます)。会話の続き・マニュアルや分類を絞った質問には使いません。よくある質問・AIが間違えやすい質問・回答できなかった質問の定型回答に向いています(「回答の評価」タブの質問から「FAQにする」でも作れます)。</p>
+        <form id="faq-form" class="faq-form">
+          <h3 id="faq-form-title">FAQを追加</h3>
+          <label>質問 <input id="faq-question" maxlength="500" required autocomplete="off" placeholder="例: 有給休暇はいつから取れますか?"></label>
+          <label>質問の言い換え(1行に1つ・最大5つ。任意) <textarea id="faq-variants" rows="3" placeholder="例:&#10;入社後いつから有給を使えますか"></textarea></label>
+          <label>回答 <textarea id="faq-answer" rows="5" maxlength="3000" required placeholder="利用者にそのまま表示されます"></textarea></label>
+          <label>見られる部署(未選択なら全員。Ctrlを押しながら複数選択) <select id="faq-depts" multiple size="3"></select></label>
+          <div class="row">
+            <button type="submit" id="faq-save">登録する</button>
+            <button type="button" id="faq-cancel" class="plain-btn" hidden>編集をやめる</button>
+          </div>
+        </form>
+        <h3>一致を試す</h3>
+        <p class="hint">質問を入れると、近いFAQと距離(小さいほど近い)を表示します。「使われる」になるのは、距離が .env の FAQ_MAX_DISTANCE(既定0.30)以内の有効なFAQです。思った通りに使われない/使われすぎるときは、FAQ_MAX_DISTANCE を調整してサーバーを再起動してください。</p>
+        <div class="row">
+          <input id="faq-test-q" maxlength="500" autocomplete="off" placeholder="試す質問">
+          <button type="button" id="faq-test-btn">試す</button>
+        </div>
+        <ul id="faq-test-result" class="history"></ul>
+        <h3>登録済みのFAQ</h3>
+        <table>
+          <thead><tr><th>質問</th><th>回答</th><th>見られる部署</th><th>使われた回数</th><th>状態</th><th></th></tr></thead>
+          <tbody id="faq-list"></tbody>
+        </table>
+        <p id="faq-empty" class="hint" hidden>FAQはまだありません。</p>
       </section>
 
       <section id="tab-imports" class="panel" hidden>

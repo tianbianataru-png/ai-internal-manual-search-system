@@ -13,7 +13,7 @@ ACTIONS = (
     "user_create", "password_reset", "user_delete", "account_locked", "user_unlock", "user_disable", "user_enable", "backup",
     "manual_upload", "manual_update", "manual_delete", "manual_category", "manual_restore",
     "manual_review_due", "manual_departments", "user_departments", "department_create", "department_rename", "department_delete",
-    "manual_import",
+    "manual_import", "faq_create", "faq_update", "faq_delete", "faq_enabled",
 )
 MAX_DETAIL = 200
 

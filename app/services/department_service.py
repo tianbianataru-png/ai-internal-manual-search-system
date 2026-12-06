@@ -33,7 +33,8 @@ def list_departments() -> list[dict]:
         rows = conn.execute(
             "SELECT d.id, d.name,"
             " (SELECT COUNT(*) FROM user_departments ud WHERE ud.department_id = d.id) AS member_count,"
-            " (SELECT COUNT(*) FROM manual_departments md WHERE md.department_id = d.id) AS manual_count"
+            " (SELECT COUNT(*) FROM manual_departments md WHERE md.department_id = d.id) AS manual_count,"
+            " (SELECT COUNT(*) FROM faq_departments fd WHERE fd.department_id = d.id) AS faq_count"
             " FROM departments d ORDER BY d.name COLLATE NOCASE, d.id").fetchall()
     return [dict(r) for r in rows]
 
@@ -45,7 +46,7 @@ def create_department(name: str) -> dict:
             did = conn.execute("INSERT INTO departments(name) VALUES (?)", (name,)).lastrowid
     except sqlite3.IntegrityError:
         raise DepartmentError("その部署名はすでに使われています。", 409)
-    return {"id": did, "name": name, "member_count": 0, "manual_count": 0}
+    return {"id": did, "name": name, "member_count": 0, "manual_count": 0, "faq_count": 0}
 
 
 def rename_department(department_id: int, name: str) -> tuple[str, str]:
@@ -69,10 +70,12 @@ def delete_department(department_id: int) -> str:
         if row is None:
             raise DepartmentError("部署が見つかりません。", 404)
         n = conn.execute("SELECT COUNT(*) FROM manual_departments WHERE department_id=?", (department_id,)).fetchone()[0]
-        if n:
+        f = conn.execute("SELECT COUNT(*) FROM faq_departments WHERE department_id=?", (department_id,)).fetchone()[0]
+        if n or f:
+            used = "・".join(x for x in (f"マニュアル{n}件" if n else "", f"FAQ{f}件" if f else "") if x)
             raise DepartmentError(
-                f"この部署はマニュアル{n}件の閲覧範囲に使われています。先にマニュアル側の部署を外してください"
-                "(部署を消すと、そのマニュアルが全員に公開されてしまうため)。", 409)
+                f"この部署は{used}の閲覧範囲に使われています。先にその部署を外してください"
+                "(部署を消すと、そのマニュアル・FAQが全員に公開されてしまうため)。", 409)
         conn.execute("DELETE FROM departments WHERE id=?", (department_id,))
     return row["name"]
 
@@ -182,6 +185,11 @@ _VISIBLE_SQL = (
 def _is_admin(conn: sqlite3.Connection, user_id: int) -> bool:
     row = conn.execute("SELECT role FROM users WHERE id=?", (user_id,)).fetchone()
     return bool(row and row["role"] == "admin")
+
+
+def is_admin(user_id: int) -> bool:
+    with get_connection() as conn:
+        return _is_admin(conn, user_id)
 
 
 def accessible_manual_ids(user_id: int) -> list[int] | None:

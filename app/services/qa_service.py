@@ -7,7 +7,7 @@ from openai import OpenAI
 from app.config import get_settings
 from app.db import vector_store
 from app.db.database import get_connection
-from app.services import department_service, manual_service, query_expansion, rerank_service, search_service, usage_service
+from app.services import department_service, faq_service, manual_service, query_expansion, rerank_service, search_service, usage_service
 from app.services.embedding import EmbeddingError, embed_query, embed_texts
 
 TOP_K = 5
@@ -150,15 +150,44 @@ def _related_sources(hits: list[dict]) -> list[dict]:
     return out
 
 
-def _search(question: str, manual_id: int | None, category: str | None,
-            history: list[dict] | None = None, user_id: int | None = None) -> tuple[str, list[dict], list[dict]]:
-    """質問を検証し、関連する文章(距離が近いもの)を検索する。
-    3つ目は、該当がなかったときの「近い資料」の候補(緩い距離で再検索したもの)。"""
+def _clean_question(question: str) -> str:
     question = (question or "").strip()
     if not question:
         raise QuestionError("質問を入力してください。")
     if len(question) > 500:
         raise QuestionError("質問は500文字以内で入力してください。")
+    return question
+
+
+def _faq_hit(question: str, user_id: int, manual_id: int | None, category: str | None,
+             history: list[dict]) -> dict | None:
+    """質問に一致するFAQがあれば、その回答(履歴に保存して返す形)を作る。
+    会話の続き・マニュアル/分類の絞り込みがあるときは、FAQを使わない(質問だけでは意味が決まらない/資料を指定しているため)。
+    FAQの照合に失敗しても、ふつうの回答に進む。"""
+    if history or manual_id is not None or category:
+        return None
+    try:
+        faq = faq_service.match(question, user_id)
+    except EmbeddingError:
+        return None
+    if faq is None:
+        return None
+    sources = [{"manual_id": None, "manual_name": faq_service.FAQ_SOURCE_NAME, "page": None,
+                "text": f"登録された質問: {faq['question']}", "ref": None}]
+    with get_connection() as conn:
+        history_id = conn.execute(
+            "INSERT INTO chat_history(user_id, question, answer, sources) VALUES (?,?,?,?)",
+            (user_id, question, faq["answer"], json.dumps(sources, ensure_ascii=False)),
+        ).lastrowid
+    return {"id": history_id, "question": question, "answer": faq["answer"], "sources": sources, "related": [],
+            "from_faq": True}
+
+
+def _search(question: str, manual_id: int | None, category: str | None,
+            history: list[dict] | None = None, user_id: int | None = None) -> tuple[str, list[dict], list[dict]]:
+    """質問を検証し、関連する文章(距離が近いもの)を検索する。
+    3つ目は、該当がなかったときの「近い資料」の候補(緩い距離で再検索したもの)。"""
+    question = _clean_question(question)
 
     ids = None  # None なら絞り込みなし
     if category is not None and category != "":
@@ -212,6 +241,9 @@ def ask(question: str, user_id: int, manual_id: int | None = None, category: str
     両方指定した場合は、その分類の中のそのマニュアルだけが対象になる。
     previous_ids を渡すと、その過去のやり取り(本人のものだけ)を踏まえた「会話の続き」になる。"""
     history = load_conversation(previous_ids, user_id)
+    faq = _faq_hit(_clean_question(question), user_id, manual_id, category, history)
+    if faq:
+        return faq
     question, hits, loose = _search(question, manual_id, category, history, user_id)
     # 関連資料がなければAIを呼ばない(推測回答の防止)
     answer = _generate_answer(question, hits, history=history) if hits else NOT_FOUND
@@ -223,6 +255,10 @@ def ask_stream(question: str, user_id: int, manual_id: int | None = None, catego
     """ask のストリーミング版。("delta", 文字列の断片) を順に返し、最後に ("done", 結果) を返す。
     最終的な回答・出典は done の内容が正(途中の断片は表示用)。失敗時は例外(ChatError など)。"""
     history = load_conversation(previous_ids, user_id)
+    faq = _faq_hit(_clean_question(question), user_id, manual_id, category, history)
+    if faq:  # FAQの回答は、AIを使わず1回で返す(done だけ)
+        yield "done", faq
+        return
     question, hits, loose = _search(question, manual_id, category, history, user_id)
     if not hits:
         yield "done", _finish(question, user_id, NOT_FOUND, hits, loose)

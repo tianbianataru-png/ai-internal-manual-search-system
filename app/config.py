@@ -48,6 +48,9 @@ class Settings(BaseSettings):
     max_upload_mb: int = 20
     allowed_extensions: str = "pdf,docx,txt,xlsx,pptx"
 
+    # FAQ(定型回答): 質問がFAQの質問(言い換え含む)と、この距離以内の近さなら、AIを呼ばずFAQの回答を返す(0=同じ意味。小さいほど厳しい)
+    faq_max_distance: float = 0.30
+
     # 自動取り込み(共有フォルダ監視): このフォルダ(サブフォルダ含む)のファイルを定期的に調べ、新規は登録・変更は更新する。空なら無効
     import_dir: str = ""
     import_interval_minutes: int = 10  # 調べる間隔(分)

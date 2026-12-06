@@ -84,6 +84,26 @@ CREATE TABLE IF NOT EXISTS import_sources (
     imported_at TEXT NOT NULL DEFAULT (datetime('now', 'localtime'))
 );
 
+-- FAQ(定型回答)。質問に近い質問が来たら、AIを使わずこの回答を返す。ベクトル(質問+言い換え)もここに持つ(バックアップに含まれる)
+CREATE TABLE IF NOT EXISTS faqs (
+    id          INTEGER PRIMARY KEY AUTOINCREMENT,
+    question    TEXT NOT NULL,
+    variants    TEXT NOT NULL DEFAULT '[]',   -- 言い換えの質問(JSONの文字列の配列)
+    answer      TEXT NOT NULL,
+    enabled     INTEGER NOT NULL DEFAULT 1,
+    embeddings  TEXT NOT NULL DEFAULT '[]',   -- 質問と言い換えのベクトル(JSON)
+    hit_count   INTEGER NOT NULL DEFAULT 0,   -- 回答に使われた回数
+    last_hit_at TEXT,
+    created_by  INTEGER,
+    created_at  TEXT NOT NULL DEFAULT (datetime('now', 'localtime')),
+    updated_at  TEXT
+);
+CREATE TABLE IF NOT EXISTS faq_departments (
+    faq_id        INTEGER NOT NULL REFERENCES faqs(id) ON DELETE CASCADE,
+    department_id INTEGER NOT NULL REFERENCES departments(id) ON DELETE CASCADE,
+    PRIMARY KEY (faq_id, department_id)
+);
+
 CREATE TABLE IF NOT EXISTS chat_history (
     id         INTEGER PRIMARY KEY AUTOINCREMENT,
     user_id    INTEGER NOT NULL,

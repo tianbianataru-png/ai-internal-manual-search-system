@@ -22,3 +22,4 @@ class AskOut(BaseModel):
     answer: str
     sources: list[SourceOut]
     related: list[SourceOut] = Field(default_factory=list)  # 「資料にない」ときの、参考になりそうな近い資料
+    from_faq: bool = False  # 管理者が登録したFAQの回答(AIの回答ではない)

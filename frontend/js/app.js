@@ -102,6 +102,7 @@ document.querySelectorAll(".tab").forEach((btn) => {
     if (btn.dataset.tab === "users") loadUsers();
     if (btn.dataset.tab === "departments") loadDepartments();
     if (btn.dataset.tab === "imports") loadImports();
+    if (btn.dataset.tab === "faqs") loadFaqs();
     if (btn.dataset.tab === "feedback") loadFeedback();
     if (btn.dataset.tab === "audit") loadAudit(true);
   });
@@ -293,6 +294,7 @@ $("ask-form").addEventListener("submit", async (e) => {
     $("sources").replaceChildren();
     $("related-box").hidden = true;
     $("ask-rating").replaceChildren();
+    $("faq-note").hidden = true;
     $("ask-result").hidden = false;
     let finished = false;
     await readSSE(res, (event, data) => {
@@ -302,6 +304,7 @@ $("ask-form").addEventListener("submit", async (e) => {
         finished = true;
         $("answer").textContent = data.answer; // 最終的な回答で置き換える
         renderSources($("sources"), data.sources);
+        $("faq-note").hidden = !data.from_faq;
         const related = data.related || [];
         $("related-box").hidden = !related.length;
         renderSources($("related"), related);
@@ -675,7 +678,7 @@ async function loadFeedback() {
       main.append(el("div", "h-q", b.question), el("div", "meta", `${b.username}・${b.created_at}`),
         el("div", "meta clamp", b.answer),
         el("div", "meta", b.sources.length ? `出典: ${b.sources.join("、")}` : "出典なし"));
-      li.append(main);
+      li.append(main, faqButton(b.question));
       ul.append(li);
     }
     const groups = await api("/api/feedback/unanswered/grouped");
@@ -685,6 +688,9 @@ async function loadFeedback() {
     for (const g of groups) {
       const tr = el("tr");
       tr.append(el("td", "", g.question), el("td", "", String(g.count)), el("td", "", String(g.users)), el("td", "", g.last_at));
+      const act = el("td");
+      act.append(faqButton(g.question));
+      tr.append(act);
       gBody.append(tr);
     }
     const un = await api("/api/feedback/unanswered");
@@ -696,7 +702,7 @@ async function loadFeedback() {
       const li = el("li");
       const main = el("div", "h-main");
       main.append(el("div", "h-q", u.question), el("div", "meta", `${u.username}・${u.created_at}`));
-      li.append(main);
+      li.append(main, faqButton(u.question));
       unUl.append(li);
     }
   } catch (err) { showMessage(err.message, true); }
@@ -707,7 +713,7 @@ const AUDIT_LABELS = {
   login: "ログイン", login_failed: "ログイン失敗", logout: "ログアウト", password_change: "パスワード変更(本人)",
   user_create: "ユーザー追加", password_reset: "パスワードリセット(管理者)", user_delete: "ユーザー削除",
   manual_upload: "マニュアル登録", manual_update: "マニュアル更新", manual_delete: "マニュアル削除", manual_category: "マニュアル分類変更", manual_restore: "マニュアルを前の版に戻す", manual_review_due: "見直し期限の変更", manual_departments: "マニュアルの閲覧部署の変更", user_departments: "ユーザーの所属部署の変更",
-  department_create: "部署の追加", department_rename: "部署名の変更", department_delete: "部署の削除", manual_import: "自動取り込み",
+  department_create: "部署の追加", department_rename: "部署名の変更", department_delete: "部署の削除", manual_import: "自動取り込み", faq_create: "FAQの追加", faq_update: "FAQの変更", faq_delete: "FAQの削除", faq_enabled: "FAQの有効/無効",
   account_locked: "アカウントのロック(失敗の連続)", user_unlock: "ロック解除(管理者)", user_disable: "ユーザー停止", user_enable: "ユーザー再開", backup: "バックアップの作成",
 };
 const AUDIT_PAGE = 100;
@@ -750,6 +756,129 @@ async function loadAudit(reset) {
     $("audit-more").hidden = rows.length < AUDIT_PAGE;
   } catch (err) { showMessage(err.message, true); }
 }
+
+// ---- FAQ(管理者のみ) ----
+let editingFaqId = null;
+
+// 質問を入れた状態でFAQの登録画面を開くボタン(「回答の評価」タブの質問から使う)
+function faqButton(question) {
+  const b = el("button", "danger plain", "FAQにする");
+  b.type = "button";
+  b.addEventListener("click", () => {
+    document.querySelector('.tab[data-tab="faqs"]').click();
+    resetFaqForm();
+    $("faq-question").value = question;
+    $("faq-answer").focus();
+  });
+  return b;
+}
+
+function resetFaqForm() {
+  editingFaqId = null;
+  $("faq-form").reset();
+  $("faq-form-title").textContent = "FAQを追加";
+  $("faq-save").textContent = "登録する";
+  $("faq-cancel").hidden = true;
+  for (const o of $("faq-depts").options) o.selected = false;
+}
+$("faq-cancel").addEventListener("click", resetFaqForm);
+
+async function loadFaqs() {
+  try {
+    const [list, depts] = await Promise.all([api("/api/faqs"), api("/api/departments")]);
+    const sel = $("faq-depts");
+    const keep = new Set([...sel.selectedOptions].map((o) => o.value));
+    sel.replaceChildren(...depts.map((d) => { const o = new Option(d.name, String(d.id)); o.selected = keep.has(String(d.id)); return o; }));
+    const tbody = $("faq-list");
+    tbody.replaceChildren();
+    $("faq-empty").hidden = list.length > 0;
+    for (const f of list) {
+      const tr = el("tr");
+      const q = el("td", "", f.question);
+      if (f.variants.length) q.append(el("div", "hint", `言い換え: ${f.variants.join(" / ")}`));
+      tr.append(q, el("td", "", ""), el("td", "", f.departments.map((d) => d.name).join("、") || "全員"),
+        el("td", "", `${f.hit_count}回` + (f.last_hit_at ? `(最後: ${f.last_hit_at})` : "")),
+        el("td", f.enabled ? "" : "audit-failed", f.enabled ? "有効" : "無効"));
+      tr.children[1].append(el("div", "faq-ans", f.answer));
+      const td = el("td");
+      const edit = el("button", "danger plain", "編集");
+      edit.addEventListener("click", () => {
+        editingFaqId = f.id;
+        $("faq-question").value = f.question;
+        $("faq-variants").value = f.variants.join("\n");
+        $("faq-answer").value = f.answer;
+        const ids = new Set(f.departments.map((d) => String(d.id)));
+        for (const o of $("faq-depts").options) o.selected = ids.has(o.value);
+        $("faq-form-title").textContent = "FAQを編集";
+        $("faq-save").textContent = "保存する";
+        $("faq-cancel").hidden = false;
+        $("faq-form").scrollIntoView({ behavior: "smooth", block: "nearest" });
+      });
+      td.append(edit, " ");
+      const tog = el("button", "danger plain", f.enabled ? "無効にする" : "有効にする");
+      tog.addEventListener("click", async () => {
+        try {
+          await api(`/api/faqs/${f.id}/enabled`, {
+            method: "PUT", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ enabled: !f.enabled }),
+          });
+          loadFaqs();
+        } catch (err) { showMessage(err.message, true); }
+      });
+      td.append(tog, " ");
+      const del = el("button", "danger", "削除");
+      del.addEventListener("click", async () => {
+        if (!confirm(`FAQ「${f.question}」を削除しますか?`)) return;
+        try { await api(`/api/faqs/${f.id}`, { method: "DELETE" }); if (editingFaqId === f.id) resetFaqForm(); loadFaqs(); }
+        catch (err) { showMessage(err.message, true); }
+      });
+      td.append(del);
+      tr.append(td);
+      tbody.append(tr);
+    }
+  } catch (err) { showMessage(err.message, true); }
+}
+
+$("faq-form").addEventListener("submit", async (e) => {
+  e.preventDefault();
+  clearMessage();
+  const btn = $("faq-save");
+  btn.disabled = true;
+  try {
+    const body = {
+      question: $("faq-question").value,
+      answer: $("faq-answer").value,
+      variants: $("faq-variants").value.split("\n"),
+      department_ids: [...$("faq-depts").selectedOptions].map((o) => Number(o.value)),
+    };
+    await api(editingFaqId ? `/api/faqs/${editingFaqId}` : "/api/faqs", {
+      method: editingFaqId ? "PUT" : "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(body),
+    });
+    showMessage(editingFaqId ? "FAQを保存しました。" : "FAQを登録しました。");
+    resetFaqForm();
+    loadFaqs();
+  } catch (err) { showMessage(err.message, true); }
+  finally { btn.disabled = false; }
+});
+
+$("faq-test-btn").addEventListener("click", async () => {
+  clearMessage();
+  const ul = $("faq-test-result");
+  try {
+    const rows = await api("/api/faqs/test", {
+      method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ question: $("faq-test-q").value }),
+    });
+    ul.replaceChildren();
+    if (!rows.length) ul.append(el("li", "", "FAQがまだありません。"));
+    for (const r of rows) {
+      const li = el("li");
+      const main = el("div", "h-main");
+      main.append(el("div", "h-q", r.question),
+        el("div", r.matches ? "" : "meta", `距離 ${r.distance} → ${r.matches ? "使われる" : r.enabled ? "使われない(遠い)" : "使われない(無効)"}`));
+      li.append(main);
+      ul.append(li);
+    }
+  } catch (err) { showMessage(err.message, true); }
+});
 
 // ---- 自動取り込み(管理者のみ) ----
 // 取り込み結果の文章(「0件」だけでは理由が分からないので、調べた数・変更なし・見送りも出す)
@@ -847,7 +976,7 @@ async function loadDepartments() {
     $("dept-empty").hidden = list.length > 0;
     for (const d of list) {
       const tr = el("tr");
-      tr.append(el("td", "", d.name), el("td", "", `${d.member_count}人`), el("td", "", `${d.manual_count}件`));
+      tr.append(el("td", "", d.name), el("td", "", `${d.member_count}人`), el("td", "", `マニュアル${d.manual_count}件 / FAQ ${d.faq_count}件`));
       const td = el("td");
       const ren = el("button", "danger plain", "名前変更");
       ren.addEventListener("click", async () => {
