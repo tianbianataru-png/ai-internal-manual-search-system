@@ -157,6 +157,73 @@ def format_report(scores: list[Score], current_distance: float = MAX_DISTANCE) -
     return "\n".join(lines)
 
 
+def baseline_from_scores(scores: list[Score]) -> dict:
+    """基準値(JSON保存用)。方式ごとの数値と、評価した質問数を持つ。"""
+    return {
+        "answerable": scores[0].answerable,
+        "unanswerable": scores[0].unanswerable,
+        "methods": {
+            s.name: {"hit_rate": s.hit_rate, "top1_rate": s.top1_rate, "mrr": s.mrr, "fp_rate": s.fp_rate}
+            for s in scores
+        },
+    }
+
+
+def save_baseline(scores: list[Score], path: Path) -> None:
+    Path(path).write_text(json.dumps(baseline_from_scores(scores), ensure_ascii=False, indent=2), encoding="utf-8")
+
+
+def load_baseline(path: Path) -> dict:
+    try:
+        data = json.loads(Path(path).read_text(encoding="utf-8"))
+    except (OSError, ValueError) as e:
+        raise EvalSetError(f"基準値を読み込めません: {e}") from e
+    if not isinstance(data, dict) or not isinstance(data.get("methods"), dict) or not data["methods"]:
+        raise EvalSetError("基準値の形式が不正です(--save-baseline で作り直してください)。")
+    return data
+
+
+_METRICS = (("hit_rate", "ヒット率", True), ("top1_rate", "1位", True), ("mrr", "MRR", True), ("fp_rate", "誤検出", False))
+
+
+def compare_baseline(
+    scores: list[Score], baseline: dict, tolerance: float = 0.05, current_distance: float = MAX_DISTANCE
+) -> tuple[list[str], list[str]]:
+    """基準値と比べる。戻り値は (悪化した項目, 補足メッセージ)。
+    比べるのは「現在の設定(距離<=current_distance)の方式」と「キーワードのみ」だけ。
+    距離しきい値の比較表のほかの行は参考値なので、悪化とは見なさない。
+    tolerance 以内の変動は許容(質問が少ないと1問で数値が大きく動くため)。"""
+    notes: list[str] = []
+    regress: list[str] = []
+    base = baseline["methods"]
+    cur = scores[0]
+    if (baseline.get("answerable"), baseline.get("unanswerable")) != (cur.answerable, cur.unanswerable):
+        notes.append(
+            f"評価セットの質問数が基準値と違います(基準値: 答えがある{baseline.get('answerable')}件/資料にない{baseline.get('unanswerable')}件)。"
+            "評価セットを変えたときは --save-baseline で基準値を作り直してください。"
+        )
+    compared = 0
+    for s in scores:
+        if not (s.name == "キーワードのみ" or f"<={current_distance}" in s.name):
+            continue
+        b = base.get(s.name)
+        if b is None:
+            notes.append(f"基準値にない方式のため比較しません: {s.name.strip()}")
+            continue
+        compared += 1
+        for key, label, higher_better in _METRICS:
+            if key == "fp_rate" and not s.unanswerable:
+                continue
+            now, was = getattr(s, key), b.get(key, 0.0)
+            diff = (was - now) if higher_better else (now - was)
+            if diff > tolerance + 1e-9:
+                fmt = "{:.2f}" if key == "mrr" else "{:.0%}"
+                regress.append(f"{s.name.strip()} の{label}: {fmt.format(was)} → {fmt.format(now)}")
+    if not compared:
+        notes.append("基準値と比べられる方式がありません(距離のしきい値や --rerank/--expand が基準値と違う可能性があります)。")
+    return regress, notes
+
+
 def _wide(s: str) -> int:
     """全角文字の数(表示幅を揃えるため)。"""
     return sum(1 for ch in s if ord(ch) > 0x7F)
