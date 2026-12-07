@@ -47,7 +47,7 @@ def test_answer_with_sources_and_history(client, monkeypatch):
     assert r.status_code == 200
     body = r.json()
     assert body["answer"] == "入社6か月後から取得できます。"
-    assert body["sources"] == [
+    assert [{k: v for k, v in x.items() if k != "highlights"} for x in body["sources"]] == [
         {"manual_id": 1, "manual_name": "rule.pdf", "page": 3, "text": "有給休暇は入社6か月後から。", "ref": 1}
     ]
     assert len(calls) == 1
@@ -303,3 +303,15 @@ def test_far_documents_are_not_suggested_and_answers_have_no_related(client, mon
     _add_manual_chunk()
     _fake_llm(monkeypatch, "答え")
     assert client.post("/api/ask", json={"question": "何か"}).json()["related"] == []
+
+
+def test_sources_carry_highlights_of_supporting_sentence(client, monkeypatch):
+    text = "有給休暇は入社6か月後から取得できます。通勤手当は月3万円が上限です。"
+    vector_store.add_chunks(1, 1, [text], [[1.0, 0.0]], [{"filename": "a.pdf", "page": 1}])
+    _fake_llm(monkeypatch, "有給休暇は入社6か月後から取得できます。[1]")
+    body = client.post("/api/ask", json={"question": "有給はいつから?"}).json()
+    (a, b), = body["sources"][0]["highlights"]
+    assert text[a:b] == "有給休暇は入社6か月後から取得できます。"  # 関係のない通勤手当の文は強調しない
+    with database.get_connection() as c:  # 履歴にも保存され、あとから開いても同じ強調が出る
+        saved = json.loads(c.execute("SELECT sources FROM chat_history").fetchone()["sources"])
+    assert saved[0]["highlights"] == [[a, b]]

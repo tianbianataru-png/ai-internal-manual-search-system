@@ -7,7 +7,7 @@ from openai import OpenAI
 from app.config import get_settings
 from app.db import vector_store
 from app.db.database import get_connection
-from app.services import department_service, faq_service, manual_service, query_expansion, rerank_service, search_service, usage_service
+from app.services import department_service, faq_service, highlight_service, manual_service, query_expansion, rerank_service, search_service, usage_service
 from app.services.embedding import EmbeddingError, embed_query, embed_texts
 
 TOP_K = 5
@@ -124,6 +124,7 @@ def _cited_sources(answer: str, hits: list[dict]) -> list[dict]:
             "page": h["metadata"].get("page"),
             "text": h["text"],
             "ref": i,
+            "highlights": highlight_service.find_highlights(answer, h["text"], i if cited else None),
         }
         for i, h in chosen
     ]

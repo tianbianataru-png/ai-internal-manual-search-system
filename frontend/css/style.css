@@ -39,6 +39,7 @@ form button:disabled { background: #99aabb; cursor: wait; }
 .sources .src-links { display: flex; flex-wrap: wrap; gap: 4px 16px; }
 .sources .src-dl { display: inline-block; margin-top: 4px; font-size: 13px; }
 .sources .src-text { white-space: pre-wrap; margin-top: 4px; color: #444; font-size: 14px; }
+.sources .src-text mark { background: #fff3a3; color: #222; padding: 0 2px; border-radius: 2px; }
 .message { padding: 10px 14px; border-radius: 6px; margin-bottom: 12px; background: #e6f4ea; }
 .message.warn { background: #fff4d6; color: #7a5200; }
 .message.warn a { color: inherit; font-weight: bold; cursor: pointer; }

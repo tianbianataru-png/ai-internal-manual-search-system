@@ -14,6 +14,7 @@ class SourceOut(BaseModel):
     text: str
     manual_id: int | None = None  # ダウンロード用(古い履歴では None)
     ref: int | None = None  # 回答文中の [1] などの番号(古い履歴では None)
+    highlights: list[list[int]] = Field(default_factory=list)  # text のうち回答の根拠になっている部分の [開始, 終了) 位置(古い履歴では空)
 
 
 class AskOut(BaseModel):

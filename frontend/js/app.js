@@ -36,6 +36,22 @@ function el(tag, className, text) {
   return e;
 }
 
+// 出典の文章。回答の根拠になっている部分(highlights)を強調する。
+function renderSourceText(s) {
+  const box = el("div", "src-text");
+  const spans = (s.highlights || []).filter((h) => Array.isArray(h) && h[0] < h[1] && h[1] <= s.text.length);
+  if (!spans.length) { box.textContent = s.text; return box; }
+  let pos = 0;
+  for (const [a, b] of spans) {
+    if (a < pos) continue;
+    if (a > pos) box.append(document.createTextNode(s.text.slice(pos, a)));
+    box.append(el("mark", "", s.text.slice(a, b)));
+    pos = b;
+  }
+  if (pos < s.text.length) box.append(document.createTextNode(s.text.slice(pos)));
+  return box;
+}
+
 function renderSources(ul, sources) {
   ul.replaceChildren();
   if (!sources.length) { ul.append(el("li", "", "出典はありません。")); return; }
@@ -58,7 +74,7 @@ function renderSources(ul, sources) {
       links.append(a);
       li.append(links);
     }
-    li.append(el("div", "src-text", s.text));
+    li.append(renderSourceText(s));
     ul.append(li);
   }
 }
@@ -304,6 +320,7 @@ $("ask-form").addEventListener("submit", async (e) => {
         finished = true;
         $("answer").textContent = data.answer; // 最終的な回答で置き換える
         renderSources($("sources"), data.sources);
+        $("hl-hint").hidden = !data.sources.some((x) => (x.highlights || []).length);
         $("faq-note").hidden = !data.from_faq;
         const related = data.related || [];
         $("related-box").hidden = !related.length;
