@@ -14,7 +14,8 @@ CREATE TABLE IF NOT EXISTS users (
     created_at    TEXT NOT NULL DEFAULT (datetime('now', 'localtime')),
     disabled      INTEGER NOT NULL DEFAULT 0,    -- 1=管理者が停止中(ログイン不可)
     failed_count  INTEGER NOT NULL DEFAULT 0,    -- 連続したログイン失敗の回数
-    locked_until  INTEGER                        -- 失敗が続いたときの自動ロックの解除時刻(UNIX秒)
+    locked_until  INTEGER,                       -- 失敗が続いたときの自動ロックの解除時刻(UNIX秒)
+    email         TEXT                           -- Slackなどのチャットの利用者と結びつけるためのメールアドレス(任意・小文字で保存)
 );
 
 CREATE TABLE IF NOT EXISTS sessions (
@@ -168,9 +169,11 @@ def init_db() -> None:
             conn.execute("ALTER TABLE chat_history ADD COLUMN rating INTEGER")
         cols = [r["name"] for r in conn.execute("PRAGMA table_info(users)")]
         for name, ddl in (("disabled", "INTEGER NOT NULL DEFAULT 0"), ("failed_count", "INTEGER NOT NULL DEFAULT 0"),
-                          ("locked_until", "INTEGER")):
+                          ("locked_until", "INTEGER"), ("email", "TEXT")):
             if name not in cols:
                 conn.execute(f"ALTER TABLE users ADD COLUMN {name} {ddl}")
+        # 同じメールアドレスを2人に付けられないようにする(未設定は何人でもよい)
+        conn.execute("CREATE UNIQUE INDEX IF NOT EXISTS idx_users_email ON users(email) WHERE email IS NOT NULL")
         cols = [r["name"] for r in conn.execute("PRAGMA table_info(manuals)")]
         if "updated_at" not in cols:
             conn.execute("ALTER TABLE manuals ADD COLUMN updated_at TEXT")

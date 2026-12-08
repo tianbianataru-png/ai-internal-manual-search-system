@@ -1,6 +1,7 @@
 """ログイン・ユーザー管理。パスワードは scrypt でハッシュ化し、セッションはDBで管理する。"""
 import hashlib
 import hmac
+import re
 import secrets
 import sqlite3
 import time
@@ -9,6 +10,7 @@ from app.config import get_settings
 from app.db.database import get_connection
 
 ROLES = ("admin", "user")
+_EMAIL = re.compile(r"^[^@\s]+@[^@\s]+\.[^@\s]+$")
 MIN_PASSWORD_LEN = 8
 MAX_PASSWORD_LEN = 128
 
@@ -56,7 +58,7 @@ def _check_password_rule(password: str) -> None:
 def _public(row: sqlite3.Row) -> dict:
     return {
         "id": row["id"], "username": row["username"], "role": row["role"], "created_at": row["created_at"],
-        "disabled": bool(row["disabled"]),
+        "disabled": bool(row["disabled"]), "email": row["email"] or "",
         "locked": bool(row["locked_until"] and row["locked_until"] > time.time()),
     }
 
@@ -85,6 +87,39 @@ def list_users() -> list[dict]:
     with get_connection() as conn:
         rows = conn.execute("SELECT * FROM users ORDER BY id").fetchall()
     return [_public(r) for r in rows]
+
+
+def _clean_email(email: str | None) -> str | None:
+    """メールアドレスを検査し、小文字にして返す(空ならNone=未設定)。"""
+    email = (email or "").strip().lower()
+    if not email:
+        return None
+    if len(email) > 254 or not _EMAIL.match(email):
+        raise AuthError("メールアドレスの形式が正しくありません。")
+    return email
+
+
+def set_email(user_id: int, email: str | None) -> str | None:
+    """ユーザーのメールアドレスを設定する(空なら解除)。同じアドレスを別のユーザーに付けることはできない。"""
+    value = _clean_email(email)
+    try:
+        with get_connection() as conn:
+            cur = conn.execute("UPDATE users SET email=? WHERE id=?", (value, user_id))
+            if cur.rowcount == 0:
+                raise AuthError("ユーザーが見つかりません。", 404)
+    except sqlite3.IntegrityError:
+        raise AuthError("そのメールアドレスは、ほかのユーザーに設定されています。", 409)
+    return value
+
+
+def find_active_by_email(email: str | None) -> dict | None:
+    """メールアドレスが一致する、停止されていないユーザー。見つからなければNone。"""
+    value = (email or "").strip().lower()
+    if not value:
+        return None
+    with get_connection() as conn:
+        row = conn.execute("SELECT * FROM users WHERE email=? AND disabled=0", (value,)).fetchone()
+    return _public(row) if row else None
 
 
 def delete_user(user_id: int, acting_user_id: int) -> None:

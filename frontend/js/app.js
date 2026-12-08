@@ -728,7 +728,7 @@ async function loadFeedback() {
 // ---- 操作ログ(管理者のみ) ----
 const AUDIT_LABELS = {
   login: "ログイン", login_failed: "ログイン失敗", logout: "ログアウト", password_change: "パスワード変更(本人)",
-  user_create: "ユーザー追加", password_reset: "パスワードリセット(管理者)", user_delete: "ユーザー削除",
+  user_create: "ユーザー追加", user_email: "メールアドレス設定", password_reset: "パスワードリセット(管理者)", user_delete: "ユーザー削除",
   manual_upload: "マニュアル登録", manual_update: "マニュアル更新", manual_delete: "マニュアル削除", manual_category: "マニュアル分類変更", manual_restore: "マニュアルを前の版に戻す", manual_review_due: "見直し期限の変更", manual_departments: "マニュアルの閲覧部署の変更", user_departments: "ユーザーの所属部署の変更",
   department_create: "部署の追加", department_rename: "部署名の変更", department_delete: "部署の削除", manual_import: "自動取り込み", faq_create: "FAQの追加", faq_update: "FAQの変更", faq_delete: "FAQの削除", faq_enabled: "FAQの有効/無効",
   account_locked: "アカウントのロック(失敗の連続)", user_unlock: "ロック解除(管理者)", user_disable: "ユーザー停止", user_enable: "ユーザー再開", backup: "バックアップの作成",
@@ -1042,7 +1042,7 @@ async function loadUsers() {
     for (const u of list) {
       const tr = el("tr");
       tr.append(el("td", "", u.username), el("td", "", u.role === "admin" ? "管理者" : "一般"),
-        el("td", "", u.departments.map((d) => d.name).join("、") || "—"), el("td", "", u.created_at),
+        el("td", "", u.departments.map((d) => d.name).join("、") || "—"), el("td", "", u.email || "—"), el("td", "", u.created_at),
         el("td", u.disabled || u.locked ? "audit-failed" : "", u.disabled ? "停止中" : u.locked ? "ロック中" : "正常"));
       const td = el("td");
       const pw = el("button", "danger plain", "パスワード変更");
@@ -1071,6 +1071,19 @@ async function loadUsers() {
           loadUsers();
         }));
       td.append(dep, " ");
+      const em = el("button", "danger plain", "メール");
+      em.addEventListener("click", async () => {
+        const v = prompt(`「${u.username}」のメールアドレス(Slackに登録されているものと同じ。空にすると解除)`, u.email || "");
+        if (v === null) return;
+        try {
+          await api(`/api/users/${u.id}/email`, {
+            method: "PUT", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ email: v }),
+          });
+          showMessage("メールアドレスを設定しました。");
+          loadUsers();
+        } catch (err) { showMessage(err.message, true); }
+      });
+      td.append(em, " ");
       if (u.locked) {
         const un = el("button", "danger plain", "ロック解除");
         un.addEventListener("click", async () => {

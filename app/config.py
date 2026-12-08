@@ -56,6 +56,10 @@ class Settings(BaseSettings):
     import_interval_minutes: int = 10  # 調べる間隔(分)
     import_settle_seconds: int = 30  # 更新から、この秒数がたったファイルだけ取り込む(コピー途中の取り込みを防ぐ)
 
+    # Slack連携: ボットのトークンと署名シークレットの両方を設定すると有効になる(空なら無効)
+    slack_bot_token: str = ""  # xoxb- で始まるBot User OAuth Token
+    slack_signing_secret: str = ""
+
     # ログイン
     session_hours: int = 8
     cookie_secure: bool = False  # HTTPSで公開するときは true にする

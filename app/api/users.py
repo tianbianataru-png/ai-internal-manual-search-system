@@ -2,7 +2,7 @@
 from fastapi import APIRouter, Depends, HTTPException, Request
 
 from app.api.deps import require_admin
-from app.schemas.auth import DisabledIn, PasswordIn, UserCreate, UserOut
+from app.schemas.auth import DisabledIn, EmailIn, PasswordIn, UserCreate, UserOut
 from app.schemas.department import DepartmentIdsIn
 from app.services import audit_service, auth_service, department_service
 from app.services.department_service import DepartmentError
@@ -43,6 +43,17 @@ def set_departments(user_id: int, body: DepartmentIdsIn, request: Request, admin
     except DepartmentError as e:
         raise HTTPException(status_code=e.status_code, detail=str(e))
     audit_service.record("user_departments", request, user=admin, detail=f"{name} → {'、'.join(names) or 'なし'}")
+
+
+@router.put("/{user_id}/email", status_code=204)
+def set_email(user_id: int, body: EmailIn, request: Request, admin: dict = Depends(require_admin)):
+    """ユーザーのメールアドレスを設定する(Slackなどのチャットの利用者と結びつけるため。空なら解除)。"""
+    name = _name_of(user_id)
+    try:
+        value = auth_service.set_email(user_id, body.email)
+    except AuthError as e:
+        raise _http(e)
+    audit_service.record("user_email", request, user=admin, detail=f"{name} → {value or '解除'}")
 
 
 @router.put("/{user_id}/password", status_code=204)

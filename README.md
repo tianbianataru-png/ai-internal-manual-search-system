@@ -51,6 +51,34 @@ python -m uvicorn app.main:app --reload --port 8011
 > また、`/health` に `chat_model` が含まれず別の項目が出る場合は、別のアプリが応答しています。この場合もポート番号を変えてください。
 > `uvicorn` が見つからない場合は、仮想環境を有効にしてから `python -m uvicorn ...` の形で実行してください(上のコマンドはこの形です)。
 
+## Slack連携(Slackのボットに質問する)
+
+SlackでボットにメンションまたはDMで質問すると、登録マニュアルだけを根拠にした回答と出典が、スレッドに返ってきます。**質問した人のSlackのメールアドレスと同じメールアドレスを持つ、このシステムのユーザーの権限**で答えるので、部署ごとの閲覧制限もそのまま効きます(メールアドレスが未登録の人・停止中のユーザーには回答しません。回答はそのユーザーの質問履歴にも残ります)。
+
+### 準備
+1. **公開URLを用意する**: Slackのサーバーから届くよう、このシステムを `https://…` で公開します(社内サーバー、またはngrokなどのトンネル)。イベントの送り先は `https://公開URL/api/slack/events` です。
+2. https://api.slack.com/apps で「Create New App」→「From scratch」でアプリを作ります。
+3. 「OAuth & Permissions」の Bot Token Scopes に **`app_mentions:read`・`chat:write`・`im:history`・`users:read`・`users:read.email`** を追加し、ワークスペースにインストールして、**Bot User OAuth Token(`xoxb-…`)**を控えます。
+4. 「Basic Information」の **Signing Secret** を控えます。
+5. `.env` に書いて、サーバーを再起動します。
+   ```
+   SLACK_BOT_TOKEN=xoxb-...
+   SLACK_SIGNING_SECRET=...
+   ```
+6. 「Event Subscriptions」を ON にして、Request URL に `https://公開URL/api/slack/events` を入れます(「Verified」と出れば成功)。「Subscribe to bot events」に **`app_mention`** と **`message.im`** を追加します。
+7. 「App Home」で「Messages Tab」を有効にし、「Allow users to send Slash commands and messages from the messages tab」にチェックを入れます(DMで質問するため)。
+8. 管理画面の「ユーザー管理」で、各ユーザーの **「メール」** ボタンから、そのユーザーのSlackに登録されているメールアドレスを設定します。
+
+### 使い方
+- チャンネルでボットを招待して `@ボット名 有給休暇の申請方法は?` と書くか、ボットにDMで質問します。
+- 返信は、その発言のスレッドに付きます(1件ずつの質問です。「会話の続き」には対応していません)。
+
+### 注意
+- Slackは3秒以内の応答を求めるため、リクエストの署名(Signing Secret)を確認したらすぐ受け付け、回答は裏で作って投稿します。署名が合わないリクエストと、5分より古いリクエストは拒否します。
+- OpenAIの料金は、画面から質問したときと同じようにかかります。
+- Slackに投稿された回答は、Slack側にも残ります。部署で制限しているマニュアルの内容を、その部署以外のメンバーがいるチャンネルで質問すると、その回答が見えてしまう点に注意してください(DMでの利用を勧めます)。
+- Teamsには未対応です。
+
 ## Docker・社内サーバーでの公開
 
 `Dockerfile` と `docker-compose.yml` を用意しています。
@@ -208,6 +236,8 @@ python -m app.reindex
 | GET | /api/feedback/cost | OpenAI APIの料金の目安(今月・累計・月ごと。管理者) |
 | GET | /api/feedback/unanswered | 回答できなかった質問の一覧(管理者) |
 | GET | /api/backup/download | バックアップZIPのダウンロード(管理者) |
+| PUT | /api/users/{id}/email | ユーザーのメールアドレス設定(Slack連携用。管理者) |
+| POST | /api/slack/events | Slackからのイベント受け口(署名で確認。Slackのサーバーが呼ぶ) |
 | GET | /api/audit | 操作ログ一覧(管理者・種類で絞り込み) |
 | GET | /api/audit/export.csv | 操作ログのCSV出力(管理者・種類で絞り込み可) |
 
