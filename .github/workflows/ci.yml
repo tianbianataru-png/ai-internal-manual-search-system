@@ -1,0 +1,35 @@
+# プッシュ・プルリクエストのたびに、テストとDockerイメージのビルドを自動で確認する
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.13"
+          cache: pip
+      - run: pip install -r requirements.txt
+      # テストは本物のOpenAIを呼ばない(キー不要)
+      - run: python -m pytest -q
+
+  docker-build:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: イメージをビルドして起動確認
+        run: |
+          docker build -t manual-search:ci .
+          docker run -d --name ms -e OPENAI_API_KEY=dummy -p 8001:8001 manual-search:ci
+          for i in $(seq 1 30); do
+            if curl -fs http://127.0.0.1:8001/health; then exit 0; fi
+            sleep 2
+          done
+          docker logs ms
+          exit 1

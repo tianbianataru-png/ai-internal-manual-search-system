@@ -18,3 +18,7 @@ Thumbs.db
 .vscode/
 .idea/
 .claude/
+
+# 手元の評価用ファイル(自分のマニュアルに依存する検索精度の評価セット・基準値)
+baseline.json
+my_eval*.json
