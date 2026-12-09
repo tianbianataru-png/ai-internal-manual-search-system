@@ -60,6 +60,11 @@ class Settings(BaseSettings):
     slack_bot_token: str = ""  # xoxb- で始まるBot User OAuth Token
     slack_signing_secret: str = ""
 
+    # Teams連携: ボットのアプリID(Microsoft App ID)とクライアントシークレットの両方を設定すると有効になる(空なら無効)
+    teams_app_id: str = ""
+    teams_app_password: str = ""
+    teams_tenant_id: str = ""  # ボットを作ったMicrosoft Entra(Azure AD)のテナントID(単一テナントのボットで必須)
+
     # ログイン
     session_hours: int = 8
     cookie_secure: bool = False  # HTTPSで公開するときは true にする

@@ -18,6 +18,7 @@ from app.api.imports import router as imports_router
 from app.api.history import router as history_router
 from app.api.manuals import router as manuals_router
 from app.api.slack import router as slack_router
+from app.api.teams import router as teams_router
 from app.api.users import router as users_router
 from app.config import get_settings
 from app.db.database import init_db
@@ -47,6 +48,7 @@ app.include_router(feedback_router)
 app.include_router(audit_router)
 app.include_router(backup_router)
 app.include_router(slack_router)
+app.include_router(teams_router)
 app.mount("/static", StaticFiles(directory=FRONTEND_DIR), name="static")
 
 

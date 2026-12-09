@@ -15,6 +15,9 @@ python-pptx==1.0.2
 
 numpy>=2.0
 
+# Teams連携(Bot Frameworkの署名付きトークンの検証)
+PyJWT[crypto]==2.15.1
+
 # Settings
 python-dotenv==1.2.4
 pydantic-settings==2.16.3

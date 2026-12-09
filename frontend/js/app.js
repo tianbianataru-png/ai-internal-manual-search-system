@@ -1073,7 +1073,7 @@ async function loadUsers() {
       td.append(dep, " ");
       const em = el("button", "danger plain", "メール");
       em.addEventListener("click", async () => {
-        const v = prompt(`「${u.username}」のメールアドレス(Slackに登録されているものと同じ。空にすると解除)`, u.email || "");
+        const v = prompt(`「${u.username}」のメールアドレス(Slack・Teamsに登録されているものと同じ。空にすると解除)`, u.email || "");
         if (v === null) return;
         try {
           await api(`/api/users/${u.id}/email`, {
