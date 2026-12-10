@@ -219,3 +219,23 @@ def test_suggestions(env):
     assert items[0]["question"] == "残業の申請方法は?"  # 回数の多い順
     assert len(admin.get("/api/faqs/suggestions?min_count=1").json()) == 3  # 残業・経費・VPN(全部ダメは案なしで除外)
     assert make_client("hanako", "user").get("/api/faqs/suggestions").status_code == 403
+
+
+def test_dismiss_and_restore_suggestion(env):
+    admin = make_client("admin", "admin")
+    src = [{"manual_id": 1, "manual_name": "就業規則.pdf", "page": 3, "text": "x", "ref": None}]
+    _hist(1, "残業の申請方法は?", "回答", src); _hist(1, "残業の申請方法は?", "回答", src)
+    assert len(admin.get("/api/faqs/suggestions").json()) == 1
+    # 表記ゆれ(全角・空白)でも同じ質問として除外される
+    assert admin.post("/api/faqs/suggestions/dismiss", json={"question": " 残業の申請方法は? "}).status_code == 204
+    assert admin.get("/api/faqs/suggestions").json() == []
+    assert admin.post("/api/faqs/suggestions/dismiss", json={"question": "残業の申請方法は?"}).status_code == 204  # 2回目も可
+    d = admin.get("/api/faqs/suggestions/dismissed").json()
+    assert [x["question"] for x in d] == ["残業の申請方法は?"]
+    assert admin.post("/api/faqs/suggestions/dismiss", json={"question": "  "}).status_code == 400
+    assert admin.post("/api/faqs/suggestions/restore", json={"question": "残業の申請方法は?"}).status_code == 204
+    assert len(admin.get("/api/faqs/suggestions").json()) == 1
+    assert admin.post("/api/faqs/suggestions/restore", json={"question": "残業の申請方法は?"}).status_code == 404
+    user = make_client("taro", "user")
+    assert user.post("/api/faqs/suggestions/dismiss", json={"question": "x"}).status_code == 403
+    assert user.get("/api/faqs/suggestions/dismissed").status_code == 403

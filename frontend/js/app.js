@@ -730,7 +730,7 @@ const AUDIT_LABELS = {
   login: "ログイン", login_failed: "ログイン失敗", logout: "ログアウト", password_change: "パスワード変更(本人)",
   user_create: "ユーザー追加", user_email: "メールアドレス設定", password_reset: "パスワードリセット(管理者)", user_delete: "ユーザー削除",
   manual_upload: "マニュアル登録", manual_update: "マニュアル更新", manual_delete: "マニュアル削除", manual_category: "マニュアル分類変更", manual_restore: "マニュアルを前の版に戻す", manual_review_due: "見直し期限の変更", manual_departments: "マニュアルの閲覧部署の変更", user_departments: "ユーザーの所属部署の変更",
-  department_create: "部署の追加", department_rename: "部署名の変更", department_delete: "部署の削除", manual_import: "自動取り込み", faq_create: "FAQの追加", faq_update: "FAQの変更", faq_delete: "FAQの削除", faq_enabled: "FAQの有効/無効",
+  department_create: "部署の追加", department_rename: "部署名の変更", department_delete: "部署の削除", manual_import: "自動取り込み", faq_create: "FAQの追加", faq_update: "FAQの変更", faq_delete: "FAQの削除", faq_enabled: "FAQの有効/無効", faq_suggest_dismiss: "FAQ候補の除外", faq_suggest_restore: "FAQ候補を戻す",
   account_locked: "アカウントのロック(失敗の連続)", user_unlock: "ロック解除(管理者)", user_disable: "ユーザー停止", user_enable: "ユーザー再開", backup: "バックアップの作成",
 };
 const AUDIT_PAGE = 100;
@@ -804,8 +804,42 @@ async function loadFaqSuggestions() {
         el("div", "meta", `${g.count}回・${g.users}人が質問・最後 ${g.last_at}・役に立った${g.good}/役に立たなかった${g.bad}`),
         el("div", "meta clamp", g.answer),
         el("div", "meta", `出典: ${g.sources.join("、")}`));
-      li.append(main, faqButton(g.question, g.answer, "この案でFAQにする"));
+      const skip = el("button", "plain-btn", "除外する");
+      skip.type = "button";
+      skip.addEventListener("click", async () => {
+        try {
+          await api("/api/faqs/suggestions/dismiss", {
+            method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ question: g.question }),
+          });
+          loadFaqSuggestions();
+        } catch (err) { showMessage(err.message, true); }
+      });
+      const act = el("div", "row");
+      act.append(faqButton(g.question, g.answer, "この案でFAQにする"), skip);
+      li.append(main, act);
       ul.append(li);
+    }
+    const dis = await api("/api/faqs/suggestions/dismissed");
+    const dul = $("faq-dismissed");
+    dul.replaceChildren();
+    $("faq-dismissed-box").hidden = dis.length === 0;
+    $("faq-dismissed-title").textContent = `除外した質問(${dis.length}件)`;
+    for (const d of dis) {
+      const li = el("li");
+      const main = el("div", "h-main");
+      main.append(el("div", "h-q", d.question), el("div", "meta", `除外: ${d.dismissed_at}`));
+      const back = el("button", "plain-btn", "候補に戻す");
+      back.type = "button";
+      back.addEventListener("click", async () => {
+        try {
+          await api("/api/faqs/suggestions/restore", {
+            method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ question: d.question }),
+          });
+          loadFaqSuggestions();
+        } catch (err) { showMessage(err.message, true); }
+      });
+      li.append(main, back);
+      dul.append(li);
     }
   } catch (err) { showMessage(err.message, true); }
 }

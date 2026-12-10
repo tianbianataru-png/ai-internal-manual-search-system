@@ -14,6 +14,7 @@ ACTIONS = (
     "manual_upload", "manual_update", "manual_delete", "manual_category", "manual_restore",
     "manual_review_due", "manual_departments", "user_departments", "department_create", "department_rename", "department_delete",
     "manual_import", "faq_create", "faq_update", "faq_delete", "faq_enabled",
+    "faq_suggest_dismiss", "faq_suggest_restore",
 )
 MAX_DETAIL = 200
 

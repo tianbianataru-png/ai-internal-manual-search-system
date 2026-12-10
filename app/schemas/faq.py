@@ -39,6 +39,15 @@ class FaqTestOut(BaseModel):
     matches: bool  # 今の設定(FAQ_MAX_DISTANCE)で、この質問に使われるか
 
 
+class SuggestionKey(BaseModel):
+    question: str
+
+
+class DismissedSuggestion(BaseModel):
+    question: str
+    dismissed_at: str
+
+
 class FaqSuggestion(BaseModel):
     question: str
     count: int  # 聞かれた回数

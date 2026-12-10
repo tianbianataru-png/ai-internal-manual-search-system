@@ -105,6 +105,14 @@ CREATE TABLE IF NOT EXISTS faq_departments (
     PRIMARY KEY (faq_id, department_id)
 );
 
+-- FAQの候補(自動提案)から「FAQにしない」と決めた質問。question_key は表記ゆれをならした質問
+CREATE TABLE IF NOT EXISTS faq_dismissed (
+    question_key TEXT PRIMARY KEY,
+    question     TEXT NOT NULL,
+    dismissed_by INTEGER,
+    dismissed_at TEXT NOT NULL DEFAULT (datetime('now', 'localtime'))
+);
+
 CREATE TABLE IF NOT EXISTS chat_history (
     id         INTEGER PRIMARY KEY AUTOINCREMENT,
     user_id    INTEGER NOT NULL,

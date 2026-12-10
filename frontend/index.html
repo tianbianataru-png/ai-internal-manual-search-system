@@ -236,9 +236,13 @@
           </div>
         </form>
         <h3>FAQの候補(自動提案)</h3>
-        <p class="hint">AIが資料から答えた質問のうち、同じ質問が2回以上聞かれているものです(聞かれた回数の多い順。すでにFAQにある質問は除きます)。「この案でFAQにする」で、質問と、AIの回答(案)を入れた状態で登録画面が開きます。<strong>回答は必ず読んで直してください。</strong>部署で閲覧を制限しているマニュアルが出典のときは、登録時に「見られる部署」も選んでください(未選択だと全員に表示されます)。</p>
+        <p class="hint">AIが資料から答えた質問のうち、同じ質問が2回以上聞かれているものです(聞かれた回数の多い順。すでにFAQにある質問は除きます)。「この案でFAQにする」で、質問と、AIの回答(案)を入れた状態で登録画面が開きます。FAQにしない質問は「除外する」で候補から外せます(下の「除外した質問」から戻せます)。<strong>回答は必ず読んで直してください。</strong>部署で閲覧を制限しているマニュアルが出典のときは、登録時に「見られる部署」も選んでください(未選択だと全員に表示されます)。</p>
         <ul id="faq-suggest" class="history"></ul>
         <p id="faq-suggest-empty" class="hint" hidden>候補はありません。</p>
+        <details id="faq-dismissed-box" hidden>
+          <summary id="faq-dismissed-title">除外した質問</summary>
+          <ul id="faq-dismissed" class="history"></ul>
+        </details>
         <h3>一致を試す</h3>
         <p class="hint">質問を入れると、近いFAQと距離(小さいほど近い)を表示します。「使われる」になるのは、距離が .env の FAQ_MAX_DISTANCE(既定0.30)以内の有効なFAQです。思った通りに使われない/使われすぎるときは、FAQ_MAX_DISTANCE を調整してサーバーを再起動してください。</p>
         <div class="row">

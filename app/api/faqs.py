@@ -2,7 +2,7 @@
 from fastapi import APIRouter, Depends, HTTPException, Query, Request
 
 from app.api.deps import require_admin
-from app.schemas.faq import EnabledIn, FaqIn, FaqOut, FaqSuggestion, FaqTestIn, FaqTestOut
+from app.schemas.faq import EnabledIn, FaqIn, FaqOut, DismissedSuggestion, FaqSuggestion, FaqTestIn, FaqTestOut, SuggestionKey
 from app.services import audit_service, faq_service
 from app.services.embedding import EmbeddingError
 from app.services.faq_service import FaqError
@@ -29,6 +29,31 @@ def list_faqs():
 def suggestions(min_count: int = Query(2, ge=1, le=100)):
     """FAQにするとよい質問の候補(何度も聞かれ、AIが資料から答えている質問)。案の回答つき。"""
     return faq_service.suggestions(min_count)
+
+
+@router.post("/suggestions/dismiss", status_code=204)
+def dismiss_suggestion(body: SuggestionKey, request: Request, admin: dict = Depends(require_admin)):
+    """候補を「FAQにしない」として除外する。"""
+    try:
+        q = faq_service.dismiss_suggestion(body.question, admin["id"])
+    except FaqError as e:
+        raise _http(e)
+    audit_service.record("faq_suggest_dismiss", request, user=admin, detail=_short(q))
+
+
+@router.get("/suggestions/dismissed", response_model=list[DismissedSuggestion])
+def dismissed_suggestions():
+    return faq_service.dismissed_suggestions()
+
+
+@router.post("/suggestions/restore", status_code=204)
+def restore_suggestion(body: SuggestionKey, request: Request, admin: dict = Depends(require_admin)):
+    """除外を取り消す(また候補に出る)。"""
+    try:
+        q = faq_service.restore_suggestion(body.question)
+    except FaqError as e:
+        raise _http(e)
+    audit_service.record("faq_suggest_restore", request, user=admin, detail=_short(q))
 
 
 @router.post("", response_model=FaqOut, status_code=201)

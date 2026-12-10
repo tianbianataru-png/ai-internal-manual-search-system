@@ -205,14 +205,14 @@ def _norm(text: str) -> str:
 
 def suggestions(min_count: int = 2, limit: int = 20) -> list[dict]:
     """管理者向け。FAQにするとよい質問の候補。AIが資料から答えた質問のうち、同じ質問が何度も聞かれているもの
-    (聞かれた回数の多い順)。すでにFAQにある質問(言い換え含む)・FAQで答えた質問・回答できなかった質問は除く。
+    (聞かれた回数の多い順)。すでにFAQにある質問(言い換え含む)・「FAQにしない」と除外した質問・FAQで答えた質問・回答できなかった質問は除く。
     案の回答は、「役に立った」と評価された最新の回答、なければ未評価の最新の回答(「役に立たなかった」は使わない)。
     ベクトル化はしないので料金はかからない(同じ質問=表記ゆれを除いて同一、の判定)。
     {question, count, users, last_at, good, bad, answer, sources(資料名), history_id}。"""
     from app.services.qa_service import NOT_FOUND  # 循環import回避のため関数内で読み込む
 
     with get_connection() as conn:
-        existing = set()
+        existing = {r["question_key"] for r in conn.execute("SELECT question_key FROM faq_dismissed")}  # 除外した質問
         for r in conn.execute("SELECT question, variants FROM faqs").fetchall():
             existing.add(_norm(r["question"]))
             existing.update(_norm(v) for v in json.loads(r["variants"]))
@@ -258,3 +258,32 @@ def suggestions(min_count: int = 2, limit: int = 20) -> list[dict]:
     out.sort(key=lambda x: x["last_at"], reverse=True)
     out.sort(key=lambda x: (-x["count"], -x["users"]))
     return out[:limit]
+
+
+def dismiss_suggestion(question: str, user_id: int) -> str:
+    """候補の質問を「FAQにしない」として除外する(同じ質問は、以後候補に出ない)。"""
+    q = (question or "").strip()
+    key = _norm(q)
+    if not key or len(q) > MAX_QUESTION:
+        raise FaqError(f"質問は1〜{MAX_QUESTION}文字で指定してください。")
+    with get_connection() as conn:
+        conn.execute("INSERT OR IGNORE INTO faq_dismissed(question_key, question, dismissed_by) VALUES (?,?,?)",
+                     (key, q, user_id))
+    return q
+
+
+def dismissed_suggestions() -> list[dict]:
+    """除外した質問の一覧(新しい順)。{question, dismissed_at}。"""
+    with get_connection() as conn:
+        rows = conn.execute("SELECT question, dismissed_at FROM faq_dismissed ORDER BY rowid DESC").fetchall()
+    return [dict(r) for r in rows]
+
+
+def restore_suggestion(question: str) -> str:
+    """除外を取り消す(また候補に出る)。"""
+    q = (question or "").strip()
+    with get_connection() as conn:
+        cur = conn.execute("DELETE FROM faq_dismissed WHERE question_key=?", (_norm(q),))
+    if cur.rowcount == 0:
+        raise FaqError("除外した質問が見つかりません。", 404)
+    return q
