@@ -778,16 +778,36 @@ async function loadAudit(reset) {
 let editingFaqId = null;
 
 // 質問を入れた状態でFAQの登録画面を開くボタン(「回答の評価」タブの質問から使う)
-function faqButton(question) {
-  const b = el("button", "danger plain", "FAQにする");
+function faqButton(question, answer = "", label = "FAQにする") {
+  const b = el("button", "danger plain", label);
   b.type = "button";
   b.addEventListener("click", () => {
     document.querySelector('.tab[data-tab="faqs"]').click();
     resetFaqForm();
     $("faq-question").value = question;
+    $("faq-answer").value = answer;
     $("faq-answer").focus();
   });
   return b;
+}
+
+async function loadFaqSuggestions() {
+  const ul = $("faq-suggest");
+  try {
+    const list = await api("/api/faqs/suggestions");
+    ul.replaceChildren();
+    $("faq-suggest-empty").hidden = list.length > 0;
+    for (const g of list) {
+      const li = el("li");
+      const main = el("div", "h-main");
+      main.append(el("div", "h-q", g.question),
+        el("div", "meta", `${g.count}回・${g.users}人が質問・最後 ${g.last_at}・役に立った${g.good}/役に立たなかった${g.bad}`),
+        el("div", "meta clamp", g.answer),
+        el("div", "meta", `出典: ${g.sources.join("、")}`));
+      li.append(main, faqButton(g.question, g.answer, "この案でFAQにする"));
+      ul.append(li);
+    }
+  } catch (err) { showMessage(err.message, true); }
 }
 
 function resetFaqForm() {
@@ -801,6 +821,7 @@ function resetFaqForm() {
 $("faq-cancel").addEventListener("click", resetFaqForm);
 
 async function loadFaqs() {
+  loadFaqSuggestions();
   try {
     const [list, depts] = await Promise.all([api("/api/faqs"), api("/api/departments")]);
     const sel = $("faq-depts");

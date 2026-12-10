@@ -181,3 +181,41 @@ def test_test_endpoint_and_admin_only(env):
                  lambda: user.post("/api/faqs/test", json={"question": "q"}), lambda: user.delete(f"/api/faqs/{a['id']}"),
                  lambda: user.put(f"/api/faqs/{a['id']}/enabled", json={"enabled": False})):
         assert call().status_code == 403
+
+
+def _hist(user_id, question, answer, sources, rating=None):
+    import json
+    from app.db.database import get_connection
+    with get_connection() as conn:
+        conn.execute("INSERT INTO chat_history(user_id, question, answer, sources, rating) VALUES (?,?,?,?,?)",
+                     (user_id, question, answer, json.dumps(sources, ensure_ascii=False), rating))
+
+
+def test_suggestions(env):
+    admin = make_client("admin", "admin")
+    make_client("taro", "user")
+    src = [{"manual_id": 1, "manual_name": "就業規則.pdf", "page": 3, "text": "x", "ref": None}]
+    faq_src = [{"manual_id": None, "manual_name": faq_service.FAQ_SOURCE_NAME, "page": None, "text": "x", "ref": None}]
+    # 2回(表記ゆれ含む)・2人が質問。新しい回答が「役に立たなかった」なので、案は古い「役に立った」回答
+    _hist(1, "残業の申請方法は?", "古い回答", src, rating=1)
+    _hist(2, "残業の申請方法は?", "新しい回答", src, rating=-1)
+    _hist(2, "残業の申請方法は?", "最新の未評価", src)
+    _hist(1, "ＶＰＮの 接続方法", "VPNの回答", src)  # 1回だけ → 候補にならない
+    _hist(1, "経費の精算方法", "A", src); _hist(2, "経費の精算方法", "B", src, rating=-1)  # 1件は未評価 → 候補
+    _hist(1, "全部ダメな質問", "x", src, rating=-1); _hist(1, "全部ダメな質問", "y", src, rating=-1)  # 案にできる回答なし
+    _hist(1, "回答できない質問", qa_service.NOT_FOUND, []); _hist(1, "回答できない質問", qa_service.NOT_FOUND, [])
+    _hist(1, "FAQ済みの質問", "z", faq_src); _hist(1, "FAQ済みの質問", "z", faq_src)
+    _hist(1, "有給はいつから?", "AI回答", src); _hist(1, "有給はいつから?", "AI回答", src)  # 登録済みFAQと同じ → 除く
+    _faq(admin)
+    r = admin.get("/api/faqs/suggestions")
+    assert r.status_code == 200
+    items = r.json()
+    by = {i["question"]: i for i in items}
+    assert set(by) == {"残業の申請方法は?", "経費の精算方法"}
+    ot = by["残業の申請方法は?"]
+    assert ot["count"] == 3 and ot["users"] == 2 and ot["good"] == 1 and ot["bad"] == 1
+    assert ot["answer"] == "古い回答" and ot["sources"] == ["就業規則.pdf"]
+    assert by["経費の精算方法"]["answer"] == "A"
+    assert items[0]["question"] == "残業の申請方法は?"  # 回数の多い順
+    assert len(admin.get("/api/faqs/suggestions?min_count=1").json()) == 3  # 残業・経費・VPN(全部ダメは案なしで除外)
+    assert make_client("hanako", "user").get("/api/faqs/suggestions").status_code == 403

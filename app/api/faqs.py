@@ -1,8 +1,8 @@
 """FAQ(定型回答)の管理(管理者のみ)。利用者はふつうに質問すると、近い質問のFAQが自動で使われる。"""
-from fastapi import APIRouter, Depends, HTTPException, Request
+from fastapi import APIRouter, Depends, HTTPException, Query, Request
 
 from app.api.deps import require_admin
-from app.schemas.faq import EnabledIn, FaqIn, FaqOut, FaqTestIn, FaqTestOut
+from app.schemas.faq import EnabledIn, FaqIn, FaqOut, FaqSuggestion, FaqTestIn, FaqTestOut
 from app.services import audit_service, faq_service
 from app.services.embedding import EmbeddingError
 from app.services.faq_service import FaqError
@@ -23,6 +23,12 @@ def _short(text: str) -> str:
 @router.get("", response_model=list[FaqOut])
 def list_faqs():
     return faq_service.list_faqs()
+
+
+@router.get("/suggestions", response_model=list[FaqSuggestion])
+def suggestions(min_count: int = Query(2, ge=1, le=100)):
+    """FAQにするとよい質問の候補(何度も聞かれ、AIが資料から答えている質問)。案の回答つき。"""
+    return faq_service.suggestions(min_count)
 
 
 @router.post("", response_model=FaqOut, status_code=201)

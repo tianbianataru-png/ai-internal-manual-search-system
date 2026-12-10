@@ -37,3 +37,15 @@ class FaqTestOut(BaseModel):
     enabled: bool
     distance: float  # 小さいほど近い
     matches: bool  # 今の設定(FAQ_MAX_DISTANCE)で、この質問に使われるか
+
+
+class FaqSuggestion(BaseModel):
+    question: str
+    count: int  # 聞かれた回数
+    users: int  # 聞いた人の数
+    last_at: str
+    good: int  # 「役に立った」の数
+    bad: int  # 「役に立たなかった」の数
+    answer: str  # 案の回答(AIが資料から作った回答)
+    sources: list[str]  # 回答の出典の資料名
+    history_id: int

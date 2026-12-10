@@ -6,6 +6,7 @@
 """
 import json
 import sqlite3
+import unicodedata
 
 import numpy as np
 
@@ -195,3 +196,65 @@ def test_match(question: str, limit: int = 5) -> list[dict]:
     return [{"id": r["id"], "question": r["question"], "enabled": bool(r["enabled"]), "distance": round(d, 4),
              "matches": bool(r["enabled"]) and d <= threshold}
             for d, r in _distances(embed_query(question), rows)[:limit]]
+
+
+def _norm(text: str) -> str:
+    """質問の同一判定用。全角半角・大文字小文字・空白の違いを同じとみなす。"""
+    return " ".join(unicodedata.normalize("NFKC", text or "").lower().split())
+
+
+def suggestions(min_count: int = 2, limit: int = 20) -> list[dict]:
+    """管理者向け。FAQにするとよい質問の候補。AIが資料から答えた質問のうち、同じ質問が何度も聞かれているもの
+    (聞かれた回数の多い順)。すでにFAQにある質問(言い換え含む)・FAQで答えた質問・回答できなかった質問は除く。
+    案の回答は、「役に立った」と評価された最新の回答、なければ未評価の最新の回答(「役に立たなかった」は使わない)。
+    ベクトル化はしないので料金はかからない(同じ質問=表記ゆれを除いて同一、の判定)。
+    {question, count, users, last_at, good, bad, answer, sources(資料名), history_id}。"""
+    from app.services.qa_service import NOT_FOUND  # 循環import回避のため関数内で読み込む
+
+    with get_connection() as conn:
+        existing = set()
+        for r in conn.execute("SELECT question, variants FROM faqs").fetchall():
+            existing.add(_norm(r["question"]))
+            existing.update(_norm(v) for v in json.loads(r["variants"]))
+        rows = conn.execute(
+            "SELECT id, question, answer, sources, rating, user_id, created_at FROM chat_history"
+            " WHERE answer != ? AND sources != '[]' ORDER BY id DESC LIMIT 5000", (NOT_FOUND,)).fetchall()
+    groups: dict[str, dict] = {}
+    for r in rows:  # 新しい順
+        try:
+            srcs = [x for x in json.loads(r["sources"]) if isinstance(x, dict)]
+        except ValueError:
+            continue
+        if any(x.get("manual_id") is None for x in srcs):  # FAQの回答
+            continue
+        key = _norm(r["question"])
+        if not key or key in existing:
+            continue
+        g = groups.setdefault(key, {"question": r["question"], "count": 0, "_users": set(), "last_at": r["created_at"],
+                                    "good": 0, "bad": 0, "_good": None, "_plain": None})
+        g["count"] += 1
+        g["_users"].add(r["user_id"])
+        if r["rating"] == 1:
+            g["good"] += 1
+            g["_good"] = g["_good"] or (r, srcs)
+        elif r["rating"] == -1:
+            g["bad"] += 1
+        else:
+            g["_plain"] = g["_plain"] or (r, srcs)
+    out = []
+    for g in groups.values():
+        pick = g["_good"] or g["_plain"]
+        if g["count"] < min_count or pick is None:
+            continue
+        r, srcs = pick
+        names = []
+        for x in srcs:
+            n = x.get("manual_name") or "不明"
+            if n not in names:
+                names.append(n)
+        out.append({"question": g["question"], "count": g["count"], "users": len(g["_users"]), "last_at": g["last_at"],
+                    "good": g["good"], "bad": g["bad"], "answer": r["answer"][:MAX_ANSWER], "sources": names,
+                    "history_id": r["id"]})
+    out.sort(key=lambda x: x["last_at"], reverse=True)
+    out.sort(key=lambda x: (-x["count"], -x["users"]))
+    return out[:limit]
