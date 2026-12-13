@@ -5,7 +5,7 @@ from fastapi.responses import FileResponse
 from app.api.deps import get_current_user, require_admin
 from app.config import get_settings
 from app.schemas.department import DepartmentIdsIn
-from app.schemas.manual import CategoryIn, ManualOut, ReviewAlertsOut, ReviewDueIn, VersionOut
+from app.schemas.manual import CategoryIn, ManualOut, ReviewAlertsOut, ReviewDoneIn, ReviewDoneOut, ReviewDueIn, VersionOut
 from app.services import audit_service, department_service, manual_service
 from app.services.department_service import DepartmentError
 from app.services.manual_service import ManualError
@@ -115,6 +115,17 @@ def change_review_due(manual_id: int, body: ReviewDueIn, request: Request, admin
     except ManualError as e:
         raise _http(e)
     audit_service.record("manual_review_due", request, user=admin, detail=f"{name} → {due or '解除'}")
+
+
+@router.post("/{manual_id}/review-done", response_model=ReviewDoneOut)
+def review_done(manual_id: int, body: ReviewDoneIn, request: Request, admin: dict = Depends(require_admin)):
+    """「見直し完了」。次の見直し期限を、今日から指定した月数後にする。"""
+    try:
+        name, due = manual_service.mark_reviewed(manual_id, body.months)
+    except ManualError as e:
+        raise _http(e)
+    audit_service.record("manual_review_done", request, user=admin, detail=f"{name} → {due}")
+    return {"review_due": due}
 
 
 @router.get("/review-alerts", response_model=ReviewAlertsOut)

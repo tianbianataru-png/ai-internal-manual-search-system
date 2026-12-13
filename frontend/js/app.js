@@ -52,6 +52,15 @@ function renderSourceText(s) {
   return box;
 }
 
+// 見直し期限を過ぎたマニュアルを根拠にした回答に、「古い可能性」の注意を出す。
+function renderStale(stale) {
+  const box = $("stale-box");
+  box.hidden = !stale.length;
+  if (stale.length) {
+    box.textContent = `注意: 見直し期限を過ぎたマニュアルを根拠にしているため、内容が古い可能性があります(${stale.map((w) => `${w.manual_name}・期限 ${w.review_due}`).join("、")})。最新の内容は担当者に確認してください。`;
+  }
+}
+
 function renderSources(ul, sources) {
   ul.replaceChildren();
   if (!sources.length) { ul.append(el("li", "", "出典はありません。")); return; }
@@ -196,6 +205,25 @@ async function loadReviewAlerts() {
   } catch (err) { /* 通知が出せなくても画面は使えるようにする */ }
 }
 
+// 見直しが終わったことにして、次の見直し期限を「今日から○か月後」にする。
+async function markReviewed(m) {
+  const input = prompt(`「${m.filename}」を見直し済みにします。次の見直し期限を、今日から何か月後にしますか?(1〜60)`, "12");
+  if (input === null) return;
+  const months = Number(input.trim());
+  if (!Number.isInteger(months) || months < 1 || months > 60) { showMessage("1〜60の整数で入力してください。", true); return; }
+  clearMessage();
+  try {
+    const r = await api(`/api/manuals/${m.id}/review-done`, {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ months }),
+    });
+    showMessage(`見直し済みにしました。次の見直し期限は ${r.review_due} です。`);
+    loadManuals();
+    loadReviewAlerts();
+  } catch (err) { showMessage(err.message, true); }
+}
+
 // 見直し期限を設定する(空欄で解除)。
 async function changeReviewDue(m) {
   const input = prompt(`「${m.filename}」の見直し期限を YYYY-MM-DD の形式で入力してください(空欄で解除)`, m.review_due || "");
@@ -311,6 +339,7 @@ $("ask-form").addEventListener("submit", async (e) => {
     $("related-box").hidden = true;
     $("ask-rating").replaceChildren();
     $("faq-note").hidden = true;
+    $("stale-box").hidden = true;
     $("ask-result").hidden = false;
     let finished = false;
     await readSSE(res, (event, data) => {
@@ -322,6 +351,7 @@ $("ask-form").addEventListener("submit", async (e) => {
         renderSources($("sources"), data.sources);
         $("hl-hint").hidden = !data.sources.some((x) => (x.highlights || []).length);
         $("faq-note").hidden = !data.from_faq;
+        renderStale(data.stale || []);
         const related = data.related || [];
         $("related-box").hidden = !related.length;
         renderSources($("related"), related);
@@ -384,6 +414,9 @@ async function loadManuals() {
         const due = el("button", "danger plain", "期限");
         due.addEventListener("click", () => changeReviewDue(m));
         td.append(due, " ");
+        const done = el("button", "danger plain", "見直し完了");
+        done.addEventListener("click", () => markReviewed(m));
+        td.append(done, " ");
         const dep = el("button", "danger plain", "部署");
         dep.addEventListener("click", () => pickDepartments(
           `「${m.filename}」を見られる部署`, m.departments.map((d) => d.id),
@@ -704,12 +737,33 @@ async function loadFeedback() {
     $("ung-empty").hidden = groups.length > 0;
     for (const g of groups) {
       const tr = el("tr");
-      tr.append(el("td", "", g.question), el("td", "", String(g.count)), el("td", "", String(g.users)), el("td", "", g.last_at));
+      const qTd = el("td", "", g.question);
+      const result = el("div", "meta");
+      qTd.append(result);
+      tr.append(qTd, el("td", "", String(g.count)), el("td", "", String(g.users)), el("td", "", g.last_at));
       const act = el("td");
-      act.append(faqButton(g.question));
+      const re = el("button", "danger plain", "再チェック");
+      re.type = "button";
+      re.addEventListener("click", () => recheckUnanswered(g.question, re, result));
+      const done = el("button", "danger plain", "対応済み");
+      done.type = "button";
+      done.addEventListener("click", () => unansweredAction("resolve", g.question, "対応済みにしました。"));
+      act.append(re, " ", done, " ", faqButton(g.question));
       tr.append(act);
       gBody.append(tr);
     }
+    const resolved = await api("/api/feedback/unanswered/resolved");
+    $("ung-resolved-box").hidden = !resolved.length;
+    $("ung-resolved").replaceChildren(...resolved.map((r) => {
+      const li = el("li");
+      const main = el("div", "h-main");
+      main.append(el("div", "h-q", r.question), el("div", "meta", `対応済み: ${r.resolved_at}`));
+      const back = el("button", "danger plain", "一覧に戻す");
+      back.type = "button";
+      back.addEventListener("click", () => unansweredAction("restore", r.question, "一覧に戻しました。"));
+      li.append(main, back);
+      return li;
+    }));
     const un = await api("/api/feedback/unanswered");
     $("fb-un-title").textContent = `回答できなかった質問(資料が見つからなかったもの・新しい順・全${un.total}件)`;
     const unUl = $("fb-un");
@@ -719,10 +773,48 @@ async function loadFeedback() {
       const li = el("li");
       const main = el("div", "h-main");
       main.append(el("div", "h-q", u.question), el("div", "meta", `${u.username}・${u.created_at}`));
-      li.append(main, faqButton(u.question));
+      const result = el("div", "meta");
+      main.append(result);
+      const re = el("button", "danger plain", "再チェック");
+      re.type = "button";
+      re.addEventListener("click", () => recheckUnanswered(u.question, re, result));
+      const done = el("button", "danger plain", "対応済み");
+      done.type = "button";
+      done.addEventListener("click", () => unansweredAction("resolve", u.question, "対応済みにしました。"));
+      li.append(main, re, " ", done, " ", faqButton(u.question));
       unUl.append(li);
     }
   } catch (err) { showMessage(err.message, true); }
+}
+
+// 回答できなかった質問を「対応済み」にする / 一覧に戻す。
+async function unansweredAction(action, question, doneMessage) {
+  clearMessage();
+  try {
+    await api(`/api/feedback/unanswered/${action}`, {
+      method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ question }),
+    });
+    showMessage(doneMessage);
+    loadFeedback();
+  } catch (err) { showMessage(err.message, true); }
+}
+
+// 今のマニュアルに、この質問の答えになりそうな資料があるかを調べる(検索のみ)。
+async function recheckUnanswered(question, btn, out) {
+  btn.disabled = true;
+  out.textContent = "調べています…";
+  try {
+    const r = await api("/api/feedback/unanswered/recheck", {
+      method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ question }),
+    });
+    const names = [...new Set(r.sources.map((s) => (s.page != null ? `${s.manual_name} p.${s.page}` : s.manual_name)))];
+    out.textContent = r.found
+      ? `✔ 答えになりそうな資料が見つかりました: ${names.join("、")}`
+      : `✖ まだ見つかりません${names.length ? `(近い資料: ${names.join("、")})` : ""}`;
+  } catch (err) {
+    out.textContent = "";
+    showMessage(err.message, true);
+  } finally { btn.disabled = false; }
 }
 
 // ---- 操作ログ(管理者のみ) ----
@@ -731,6 +823,7 @@ const AUDIT_LABELS = {
   user_create: "ユーザー追加", user_email: "メールアドレス設定", password_reset: "パスワードリセット(管理者)", user_delete: "ユーザー削除",
   manual_upload: "マニュアル登録", manual_update: "マニュアル更新", manual_delete: "マニュアル削除", manual_category: "マニュアル分類変更", manual_restore: "マニュアルを前の版に戻す", manual_review_due: "見直し期限の変更", manual_departments: "マニュアルの閲覧部署の変更", user_departments: "ユーザーの所属部署の変更",
   department_create: "部署の追加", department_rename: "部署名の変更", department_delete: "部署の削除", manual_import: "自動取り込み", faq_create: "FAQの追加", faq_update: "FAQの変更", faq_delete: "FAQの削除", faq_enabled: "FAQの有効/無効", faq_suggest_dismiss: "FAQ候補の除外", faq_suggest_restore: "FAQ候補を戻す",
+  manual_review_done: "マニュアルの見直し完了", unanswered_resolve: "回答できなかった質問を対応済みに", unanswered_restore: "回答できなかった質問を一覧に戻す",
   account_locked: "アカウントのロック(失敗の連続)", user_unlock: "ロック解除(管理者)", user_disable: "ユーザー停止", user_enable: "ユーザー再開", backup: "バックアップの作成",
 };
 const AUDIT_PAGE = 100;

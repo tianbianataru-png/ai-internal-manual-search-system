@@ -3,13 +3,15 @@ import csv
 import io
 import json
 
-from fastapi import APIRouter, Depends
+from fastapi import APIRouter, Depends, HTTPException, Request
 from fastapi.responses import Response
 
 from app.api.deps import require_admin
 from app.core.csv_util import cell as _cell
-from app.schemas.history import CostSummary, FeedbackSummary, ManualUsage, Unanswered, UnansweredGroup, Usage
-from app.services import history_service, usage_service
+from app.schemas.history import CostSummary, FeedbackSummary, ManualUsage, RecheckOut, ResolvedUnanswered, Unanswered, UnansweredGroup, UnansweredKey, Usage
+from app.services import audit_service, history_service, qa_service, usage_service
+from app.services.embedding import EmbeddingError
+from app.services.history_service import HistoryError
 
 router = APIRouter(prefix="/api/feedback", tags=["feedback"], dependencies=[Depends(require_admin)])
 
@@ -29,6 +31,46 @@ def unanswered():
 def unanswered_grouped():
     """回答できなかった質問を、同じ質問ごとにまとめた一覧(聞かれた回数の多い順)。"""
     return history_service.unanswered_grouped()
+
+
+def _short(text: str) -> str:
+    return text if len(text) <= 60 else text[:60] + "…"
+
+
+@router.post("/unanswered/resolve", status_code=204)
+def resolve_unanswered(body: UnansweredKey, request: Request, admin: dict = Depends(require_admin)):
+    """質問を「対応済み」にして、まとめた一覧から外す(あとでまた回答できなかったときは、自動で一覧に戻る)。"""
+    try:
+        q = history_service.resolve_unanswered(body.question, admin["id"])
+    except HistoryError as e:
+        raise HTTPException(status_code=e.status_code, detail=str(e))
+    audit_service.record("unanswered_resolve", request, user=admin, detail=_short(q))
+
+
+@router.get("/unanswered/resolved", response_model=list[ResolvedUnanswered])
+def resolved_unanswered():
+    return history_service.resolved_unanswered()
+
+
+@router.post("/unanswered/restore", status_code=204)
+def restore_unanswered(body: UnansweredKey, request: Request, admin: dict = Depends(require_admin)):
+    """「対応済み」を取り消して、一覧に戻す。"""
+    try:
+        q = history_service.restore_unanswered(body.question)
+    except HistoryError as e:
+        raise HTTPException(status_code=e.status_code, detail=str(e))
+    audit_service.record("unanswered_restore", request, user=admin, detail=_short(q))
+
+
+@router.post("/unanswered/recheck", response_model=RecheckOut)
+def recheck_unanswered(body: UnansweredKey):
+    """マニュアルを補ったあとに、この質問の答えになりそうな資料が見つかるかを調べる(検索のみ。回答は作らず、履歴にも残さない)。"""
+    try:
+        return qa_service.check_answerable(body.question)
+    except qa_service.QuestionError as e:
+        raise HTTPException(status_code=400, detail=str(e))
+    except EmbeddingError as e:
+        raise HTTPException(status_code=502, detail=str(e))
 
 
 @router.get("/unanswered/export.csv")

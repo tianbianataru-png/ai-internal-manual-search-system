@@ -27,6 +27,14 @@ class ReviewDueIn(BaseModel):
     review_due: str | None = None  # YYYY-MM-DD。空・nullで解除
 
 
+class ReviewDoneIn(BaseModel):
+    months: int = Field(12, ge=1, le=60)  # 次の見直し期限を、今日から何か月後にするか
+
+
+class ReviewDoneOut(BaseModel):
+    review_due: str  # 新しい見直し期限(YYYY-MM-DD)
+
+
 class ReviewAlertOut(BaseModel):
     id: int
     filename: str

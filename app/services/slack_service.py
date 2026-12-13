@@ -116,6 +116,9 @@ def format_reply(result: dict) -> str:
     sources = result.get("sources") or []
     if sources:
         lines += ["", "*出典*", *dict.fromkeys(_source_line(s) for s in sources)]
+    stale = result.get("stale") or []
+    if stale:
+        lines += ["", "*注意*: 見直し期限を過ぎたマニュアルを根拠にしているため、内容が古い可能性があります", *(f"• {_escape(w['manual_name'])}(期限 {w['review_due']})" for w in stale)]
     related = result.get("related") or []
     if related:
         lines += ["", "*近い資料(回答の根拠ではありません)*", *dict.fromkeys(_source_line(s) for s in related)]

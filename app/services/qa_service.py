@@ -233,7 +233,15 @@ def _finish(question: str, user_id: int, answer: str, hits: list[dict], loose: l
             "INSERT INTO chat_history(user_id, question, answer, sources) VALUES (?,?,?,?)",
             (user_id, question, answer, json.dumps(sources, ensure_ascii=False)),
         ).lastrowid
-    return {"id": history_id, "question": question, "answer": answer, "sources": sources, "related": related}
+    return {"id": history_id, "question": question, "answer": answer, "sources": sources, "related": related,
+            "stale": manual_service.stale_warnings(sources)}
+
+
+def check_answerable(question: str) -> dict:
+    """管理者向けの再チェック: 今のマニュアルに、この質問の答えになりそうな資料があるか(検索だけ。回答は作らない)。
+    {found, sources}。found が False のときの sources は、参考の近い資料(なければ空)。"""
+    question, hits, loose = _search(question, None, None, None, None)
+    return {"found": bool(hits), "sources": _related_sources(hits or loose)}
 
 
 def ask(question: str, user_id: int, manual_id: int | None = None, category: str | None = None,

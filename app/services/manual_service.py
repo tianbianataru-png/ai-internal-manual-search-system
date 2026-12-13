@@ -301,6 +301,39 @@ def review_alerts(today: date | None = None) -> dict:
     return {"overdue": overdue, "soon": soon, "alert_days": REVIEW_ALERT_DAYS}
 
 
+def _add_months(d: date, months: int) -> date:
+    """d の months か月後(月末を超える日は、その月の末日にする)。"""
+    idx = d.year * 12 + (d.month - 1) + months
+    year, month = divmod(idx, 12)
+    month += 1
+    last = [31, 29 if year % 4 == 0 and (year % 100 != 0 or year % 400 == 0) else 28, 31, 30, 31, 30, 31, 31, 30, 31, 30, 31][month - 1]
+    return date(year, month, min(d.day, last))
+
+
+def mark_reviewed(manual_id: int, months: int, today: date | None = None) -> tuple[str, str]:
+    """「見直し完了」: 次の見直し期限を、今日から months か月後にする。戻り値は (ファイル名, 新しい期限)。"""
+    if not 1 <= months <= 60:
+        raise ManualError("期間は1〜60か月で指定してください。")
+    due = _add_months(today or date.today(), months).isoformat()
+    return set_review_due(manual_id, due)[0], due
+
+
+def stale_warnings(sources: list[dict], today: date | None = None) -> list[dict]:
+    """回答の出典のうち、見直し期限を過ぎているマニュアルを返す(内容が古い可能性があるため、利用者に注意を出す)。
+    {manual_id, manual_name, review_due}。出典の並び順で、同じマニュアルは1件。"""
+    ids = list(dict.fromkeys(s["manual_id"] for s in sources if s.get("manual_id") is not None))
+    if not ids:
+        return []
+    today_s = (today or date.today()).isoformat()
+    with get_connection() as conn:
+        rows = conn.execute(
+            f"SELECT id, filename, review_due FROM manuals WHERE review_due IS NOT NULL AND review_due < ? "
+            f"AND id IN ({','.join('?' * len(ids))})", [today_s, *ids]).fetchall()
+    by_id = {r["id"]: r for r in rows}
+    return [{"manual_id": i, "manual_name": by_id[i]["filename"], "review_due": by_id[i]["review_due"]}
+            for i in ids if i in by_id]
+
+
 def manual_ids_in_category(category: str) -> list[int]:
     """指定した分類の、検索できる状態のマニュアルIDを返す。"""
     with get_connection() as conn:

@@ -133,3 +133,17 @@ class CostSummary(BaseModel):
     over_budget: bool
     may_exceed_budget: bool
     usd_jpy: float
+
+
+class UnansweredKey(BaseModel):
+    question: str
+
+
+class ResolvedUnanswered(BaseModel):
+    question: str
+    resolved_at: str
+
+
+class RecheckOut(BaseModel):
+    found: bool  # 今のマニュアルに、答えになりそうな資料がある
+    sources: list[SourceOut]  # found なら根拠になりそうな資料、そうでなければ参考の近い資料(なければ空)

@@ -113,6 +113,15 @@ CREATE TABLE IF NOT EXISTS faq_dismissed (
     dismissed_at TEXT NOT NULL DEFAULT (datetime('now', 'localtime'))
 );
 
+-- 「回答できなかった質問」のうち、管理者が「対応済み」にした質問。question_key は表記ゆれをならした質問。
+-- resolved_at より後にまた回答できなかったときは、自動で一覧に戻る
+CREATE TABLE IF NOT EXISTS unanswered_resolved (
+    question_key TEXT PRIMARY KEY,
+    question     TEXT NOT NULL,
+    resolved_by  INTEGER,
+    resolved_at  TEXT NOT NULL DEFAULT (datetime('now', 'localtime'))
+);
+
 CREATE TABLE IF NOT EXISTS chat_history (
     id         INTEGER PRIMARY KEY AUTOINCREMENT,
     user_id    INTEGER NOT NULL,

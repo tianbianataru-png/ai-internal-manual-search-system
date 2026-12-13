@@ -17,10 +17,17 @@ class SourceOut(BaseModel):
     highlights: list[list[int]] = Field(default_factory=list)  # text のうち回答の根拠になっている部分の [開始, 終了) 位置(古い履歴では空)
 
 
+class StaleOut(BaseModel):
+    manual_id: int
+    manual_name: str
+    review_due: str  # 見直し期限(YYYY-MM-DD)。これを過ぎている
+
+
 class AskOut(BaseModel):
     id: int
     question: str
     answer: str
     sources: list[SourceOut]
     related: list[SourceOut] = Field(default_factory=list)  # 「資料にない」ときの、参考になりそうな近い資料
+    stale: list[StaleOut] = Field(default_factory=list)  # 回答の出典のうち、見直し期限を過ぎているマニュアル(内容が古い可能性)
     from_faq: bool = False  # 管理者が登録したFAQの回答(AIの回答ではない)
