@@ -6,7 +6,7 @@ from app.api.deps import get_current_user, require_admin
 from app.config import get_settings
 from app.schemas.department import DepartmentIdsIn
 from app.schemas.manual import CategoryIn, ManualOut, ReviewAlertsOut, ReviewDoneIn, ReviewDoneOut, ReviewDueIn, VersionOut
-from app.services import audit_service, department_service, manual_service
+from app.services import audit_service, department_service, manual_service, review_notify_service
 from app.services.department_service import DepartmentError
 from app.services.manual_service import ManualError
 
@@ -132,6 +132,21 @@ def review_done(manual_id: int, body: ReviewDoneIn, request: Request, admin: dic
 def review_alerts(admin: dict = Depends(require_admin)):
     """見直し期限が切れている / もうすぐ切れるマニュアル。管理者のみ。"""
     return manual_service.review_alerts()
+
+
+@router.get("/review-notify")
+def review_notify_status(admin: dict = Depends(require_admin)):
+    """見直し期限の通知の設定状況(通知先・間隔・最後に送った日時)。管理者のみ。"""
+    return review_notify_service.status()
+
+
+@router.post("/review-notify/send")
+def review_notify_send(admin: dict = Depends(require_admin)):
+    """見直し期限の通知を、今すぐ送る(間隔に関係なく送る。該当するマニュアルがなければ送らない)。"""
+    try:
+        return review_notify_service.notify(force=True)
+    except review_notify_service.NotifyError as e:
+        raise HTTPException(status_code=400, detail=str(e))
 
 
 @router.get("", response_model=list[ManualOut])

@@ -205,6 +205,35 @@ async function loadReviewAlerts() {
   } catch (err) { /* 通知が出せなくても画面は使えるようにする */ }
 }
 
+// 見直し期限の通知(Slack / Teams)の設定状況を、管理者にだけ表示する。
+async function loadReviewNotify() {
+  const box = $("rn-box");
+  if (!isAdmin()) { box.hidden = true; return; }
+  try {
+    const s = await api("/api/manuals/review-notify");
+    box.hidden = false;
+    $("rn-send").hidden = !s.enabled;
+    $("rn-status").textContent = s.enabled
+      ? `見直し期限の通知: ${s.channels.join("・")}に${s.interval_days}日おきに送信(最後に送った日時: ${s.last_sent || "まだ送っていません"})`
+      : "見直し期限の通知: 未設定です(.env に Slack / Teams のWebhook URLを設定すると、期限切れ・もうすぐ期限のマニュアルをチャンネルに知らせます)。";
+  } catch (err) { box.hidden = true; }
+}
+
+$("rn-send").addEventListener("click", async () => {
+  const btn = $("rn-send");
+  btn.disabled = true;
+  clearMessage();
+  try {
+    const r = await api("/api/manuals/review-notify/send", { method: "POST" });
+    const failed = Object.entries(r.failed).map(([c, why]) => `${c}: ${why}`);
+    if (r.skipped) showMessage(r.skipped);
+    else if (failed.length) showMessage(`送信できなかった通知先があります(${failed.join(" / ")})。${r.sent.length ? `送れたのは ${r.sent.join("・")} です。` : ""}`, true);
+    else showMessage(`${r.sent.join("・")} に送信しました。`);
+    loadReviewNotify();
+  } catch (err) { showMessage(err.message, true); }
+  finally { btn.disabled = false; }
+});
+
 // 見直しが終わったことにして、次の見直し期限を「今日から○か月後」にする。
 async function markReviewed(m) {
   const input = prompt(`「${m.filename}」を見直し済みにします。次の見直し期限を、今日から何か月後にしますか?(1〜60)`, "12");
@@ -378,6 +407,7 @@ $("manual-q").addEventListener("input", () => loadManuals());
 async function loadManuals() {
   try {
     const all = await api("/api/manuals");
+    loadReviewNotify();
     const tbody = $("manual-list");
     tbody.replaceChildren();
     if (isAdmin()) fillUploadDepartments();

@@ -155,6 +155,12 @@ CREATE TABLE IF NOT EXISTS api_usage (
     created_at    TEXT NOT NULL DEFAULT (datetime('now', 'localtime'))
 );
 CREATE INDEX IF NOT EXISTS idx_api_usage_created ON api_usage(created_at);
+
+-- 小さな状態の保存(例: 見直し期限の通知を最後に送った日時)
+CREATE TABLE IF NOT EXISTS app_state (
+    key   TEXT PRIMARY KEY,
+    value TEXT NOT NULL
+);
 """
 
 

@@ -22,15 +22,17 @@ from app.api.teams import router as teams_router
 from app.api.users import router as users_router
 from app.config import get_settings
 from app.db.database import init_db
-from app.services import import_service
+from app.services import import_service, review_notify_service
 
 
 @asynccontextmanager
 async def lifespan(app: FastAPI):
     init_db()  # 起動時にテーブルを用意する
     import_service.start_background()  # IMPORT_DIR があれば、共有フォルダの自動取り込みを始める
+    review_notify_service.start_background()  # 通知先があれば、見直し期限の通知を始める
     yield
     import_service.stop_background()
+    review_notify_service.stop_background()
 
 
 FRONTEND_DIR = Path(__file__).resolve().parent.parent / "frontend"
