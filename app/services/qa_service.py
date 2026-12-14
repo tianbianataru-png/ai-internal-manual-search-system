@@ -161,7 +161,7 @@ def _clean_question(question: str) -> str:
 
 
 def _faq_hit(question: str, user_id: int, manual_id: int | None, category: str | None,
-             history: list[dict]) -> dict | None:
+             history: list[dict], channel: str = "web") -> dict | None:
     """質問に一致するFAQがあれば、その回答(履歴に保存して返す形)を作る。
     会話の続き・マニュアル/分類の絞り込みがあるときは、FAQを使わない(質問だけでは意味が決まらない/資料を指定しているため)。
     FAQの照合に失敗しても、ふつうの回答に進む。"""
@@ -177,8 +177,8 @@ def _faq_hit(question: str, user_id: int, manual_id: int | None, category: str |
                 "text": f"登録された質問: {faq['question']}", "ref": None}]
     with get_connection() as conn:
         history_id = conn.execute(
-            "INSERT INTO chat_history(user_id, question, answer, sources) VALUES (?,?,?,?)",
-            (user_id, question, faq["answer"], json.dumps(sources, ensure_ascii=False)),
+            "INSERT INTO chat_history(user_id, question, answer, sources, channel) VALUES (?,?,?,?,?)",
+            (user_id, question, faq["answer"], json.dumps(sources, ensure_ascii=False), channel),
         ).lastrowid
     return {"id": history_id, "question": question, "answer": faq["answer"], "sources": sources, "related": [],
             "from_faq": True}
@@ -219,7 +219,8 @@ def _search(question: str, manual_id: int | None, category: str | None,
     return question, hits, loose
 
 
-def _finish(question: str, user_id: int, answer: str, hits: list[dict], loose: list[dict] | None = None) -> dict:
+def _finish(question: str, user_id: int, answer: str, hits: list[dict], loose: list[dict] | None = None,
+            channel: str = "web") -> dict:
     """回答を確定(NOT_FOUND判定・出典の決定)して履歴に保存する。
     「資料にない」の場合は出典の代わりに、近い資料(related)を返す(履歴には保存しない)。"""
     related: list[dict] = []
@@ -230,8 +231,8 @@ def _finish(question: str, user_id: int, answer: str, hits: list[dict], loose: l
         sources = _cited_sources(answer, hits)
     with get_connection() as conn:
         history_id = conn.execute(
-            "INSERT INTO chat_history(user_id, question, answer, sources) VALUES (?,?,?,?)",
-            (user_id, question, answer, json.dumps(sources, ensure_ascii=False)),
+            "INSERT INTO chat_history(user_id, question, answer, sources, channel) VALUES (?,?,?,?,?)",
+            (user_id, question, answer, json.dumps(sources, ensure_ascii=False), channel),
         ).lastrowid
     return {"id": history_id, "question": question, "answer": answer, "sources": sources, "related": related,
             "stale": manual_service.stale_warnings(sources)}
@@ -245,38 +246,38 @@ def check_answerable(question: str) -> dict:
 
 
 def ask(question: str, user_id: int, manual_id: int | None = None, category: str | None = None,
-        previous_ids: list[int] | None = None) -> dict:
+        previous_ids: list[int] | None = None, channel: str = "web") -> dict:
     """user_id は履歴の保存先。manual_id・category を指定すると、そのマニュアル/分類だけを検索する(未指定は全マニュアル)。
     両方指定した場合は、その分類の中のそのマニュアルだけが対象になる。
     previous_ids を渡すと、その過去のやり取り(本人のものだけ)を踏まえた「会話の続き」になる。"""
     history = load_conversation(previous_ids, user_id)
-    faq = _faq_hit(_clean_question(question), user_id, manual_id, category, history)
+    faq = _faq_hit(_clean_question(question), user_id, manual_id, category, history, channel)
     if faq:
         return faq
     question, hits, loose = _search(question, manual_id, category, history, user_id)
     # 関連資料がなければAIを呼ばない(推測回答の防止)
     answer = _generate_answer(question, hits, history=history) if hits else NOT_FOUND
-    return _finish(question, user_id, answer, hits, loose)
+    return _finish(question, user_id, answer, hits, loose, channel)
 
 
 def ask_stream(question: str, user_id: int, manual_id: int | None = None, category: str | None = None,
-               previous_ids: list[int] | None = None):
+               previous_ids: list[int] | None = None, channel: str = "web"):
     """ask のストリーミング版。("delta", 文字列の断片) を順に返し、最後に ("done", 結果) を返す。
     最終的な回答・出典は done の内容が正(途中の断片は表示用)。失敗時は例外(ChatError など)。"""
     history = load_conversation(previous_ids, user_id)
-    faq = _faq_hit(_clean_question(question), user_id, manual_id, category, history)
+    faq = _faq_hit(_clean_question(question), user_id, manual_id, category, history, channel)
     if faq:  # FAQの回答は、AIを使わず1回で返す(done だけ)
         yield "done", faq
         return
     question, hits, loose = _search(question, manual_id, category, history, user_id)
     if not hits:
-        yield "done", _finish(question, user_id, NOT_FOUND, hits, loose)
+        yield "done", _finish(question, user_id, NOT_FOUND, hits, loose, channel)
         return
     parts = []
     for piece in _generate_answer_stream(question, hits, history=history):
         parts.append(piece)
         yield "delta", piece
-    yield "done", _finish(question, user_id, "".join(parts).strip(), hits, loose)
+    yield "done", _finish(question, user_id, "".join(parts).strip(), hits, loose, channel)
 
 
 __all__ = ["ask", "ask_stream", "ChatError", "QuestionError", "EmbeddingError", "NOT_FOUND"]

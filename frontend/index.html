@@ -27,6 +27,7 @@
         <button class="tab active" data-tab="ask">質問する</button>
         <button class="tab" data-tab="manuals">マニュアル</button>
         <button class="tab" data-tab="history">質問履歴</button>
+        <button class="tab admin-only" data-tab="dashboard" hidden>ダッシュボード</button>
         <button class="tab admin-only" data-tab="users" hidden>ユーザー管理</button>
         <button class="tab admin-only" data-tab="departments" hidden>部署</button>
         <button class="tab admin-only" data-tab="faqs" hidden>FAQ</button>
@@ -141,6 +142,31 @@
           <label>新しいパスワード(確認) <input id="new-pass2" type="password" autocomplete="new-password" required minlength="8"></label>
           <button type="submit">変更する</button>
         </form>
+      </section>
+
+      <section id="tab-dashboard" class="panel" hidden>
+        <div class="dash-head">
+          <h3>利用状況ダッシュボード</h3>
+          <label>期間 <select id="dash-days"><option value="7">直近7日</option><option value="30" selected>直近30日</option><option value="90">直近90日</option></select></label>
+        </div>
+        <div id="dash-kpis" class="kpis"></div>
+        <h4>質問数の推移</h4>
+        <div class="legend"><span><i class="sw answered"></i>資料から回答できた</span><span><i class="sw unanswered"></i>回答できなかった</span></div>
+        <div id="dash-chart" class="chart" role="img" aria-label="日ごとの質問数の棒グラフ"></div>
+        <details><summary>表で見る</summary>
+          <table><thead><tr><th>日付</th><th>質問数</th><th>回答できなかった</th></tr></thead><tbody id="dash-table"></tbody></table>
+        </details>
+        <div class="dash-cols">
+          <div><h4>質問の経路</h4><div id="dash-channels" class="hbars"></div></div>
+          <div><h4>部署別の質問数</h4><div id="dash-depts" class="hbars"></div></div>
+        </div>
+        <h4>回答できなかった質問(多い順)</h4>
+        <ul id="dash-unanswered" class="history"></ul>
+        <h4>マニュアルの状況</h4>
+        <ul id="dash-manuals" class="history"></ul>
+        <h4>今月のOpenAI料金の目安</h4>
+        <p id="dash-cost" class="hint"></p>
+        <p class="hint">グラフの数字は、質問した日(サーバーの日付)で数えています。前の期間との比較は、直前の同じ長さの期間との差です。</p>
       </section>
 
       <section id="tab-feedback" class="panel" hidden>

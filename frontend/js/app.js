@@ -129,6 +129,7 @@ document.querySelectorAll(".tab").forEach((btn) => {
     if (btn.dataset.tab === "imports") loadImports();
     if (btn.dataset.tab === "faqs") loadFaqs();
     if (btn.dataset.tab === "feedback") loadFeedback();
+    if (btn.dataset.tab === "dashboard") loadDashboard();
     if (btn.dataset.tab === "audit") loadAudit(true);
   });
 });
@@ -719,6 +720,87 @@ async function loadManualUsage() {
     tbody.append(tr);
   }
 }
+
+// ---- 利用状況ダッシュボード(管理者のみ) ----
+function deltaText(cur, prev, unit = "") {
+  if (cur === null || prev === null) return "前の期間と比較できません";
+  const d = Math.round((cur - prev) * 10) / 10;
+  return `前の期間より ${d > 0 ? "+" : ""}${d}${unit}`;
+}
+
+function renderBars(box, items, emptyText) {
+  box.replaceChildren();
+  if (!items.length) { box.append(el("p", "meta", emptyText)); return; }
+  const max = Math.max(...items.map((i) => i.count), 1);
+  for (const i of items) {
+    const row = el("div", "hbar");
+    const track = el("div", "track");
+    const fill = el("div", "fill");
+    fill.style.width = `${Math.max(2, (i.count / max) * 100)}%`;
+    track.append(fill);
+    const name = el("span", "name", i.label || i.name);
+    name.title = i.label || i.name;
+    row.append(name, track, el("span", "num", String(i.count)));
+    box.append(row);
+  }
+}
+
+async function loadDashboard() {
+  try {
+    const d = await api(`/api/dashboard?days=${$("dash-days").value}`);
+    const c = d.current, p = d.previous;
+    const pct = (v) => (v === null ? "—" : `${v}%`);
+    const kpis = $("dash-kpis");
+    kpis.replaceChildren();
+    for (const [label, value, delta] of [
+      ["質問数", String(c.questions), deltaText(c.questions, p.questions, "件")],
+      ["利用者数", String(c.users), deltaText(c.users, p.users, "人")],
+      ["回答できた割合", pct(c.answer_rate), deltaText(c.answer_rate, p.answer_rate, "ポイント")],
+      ["「役に立った」の割合", pct(c.good_rate), c.good + c.bad ? `評価${c.good + c.bad}件中。${deltaText(c.good_rate, p.good_rate, "ポイント")}` : "まだ評価がありません"],
+      ["FAQで答えた質問", String(c.faq), deltaText(c.faq, p.faq, "件")],
+    ]) {
+      const box = el("div", "kpi");
+      box.append(el("b", "", value), el("span", "meta", label), el("span", "delta", delta));
+      kpis.append(box);
+    }
+    const chart = $("dash-chart");
+    chart.replaceChildren();
+    const max = Math.max(...d.daily.map((x) => x.count), 0);
+    if (!max) chart.append(el("span", "chart-empty", "この期間の質問はまだありません。"));
+    else for (const x of d.daily) {
+      const col = el("div", "col");
+      col.title = `${x.date}: ${x.count}件(回答できなかった ${x.unanswered}件)`;
+      const un = el("div", "seg unanswered"), ok = el("div", "seg answered");
+      un.style.height = `${(x.unanswered / max) * 100}%`;
+      ok.style.height = `${((x.count - x.unanswered) / max) * 100}%`;
+      col.append(un, ok);
+      chart.append(col);
+    }
+    const tbody = $("dash-table");
+    tbody.replaceChildren();
+    for (const x of [...d.daily].reverse()) {
+      const tr = el("tr");
+      tr.append(el("td", "", x.date), el("td", "", String(x.count)), el("td", "", String(x.unanswered)));
+      tbody.append(tr);
+    }
+    renderBars($("dash-channels"), d.channels, "まだ質問がありません。");
+    renderBars($("dash-depts"), d.departments, "まだ質問がありません。");
+    const un = $("dash-unanswered");
+    un.replaceChildren();
+    for (const g of d.unanswered_top) un.append(el("li", "", `${g.question}(${g.count}回・${g.users}人)`));
+    if (!d.unanswered_top.length) un.append(el("li", "meta", "対応が必要な「回答できなかった質問」はありません。"));
+    const m = d.manuals, ml = $("dash-manuals");
+    ml.replaceChildren();
+    ml.append(el("li", "", `登録中のマニュアル: ${m.total}件`));
+    ml.append(el("li", m.overdue ? "audit-failed" : "", `見直し期限切れ: ${m.overdue}件 / 30日以内に期限: ${m.soon}件`));
+    ml.append(el("li", "", `直近30日、一度も回答の出典にされていないマニュアル: ${m.unused30}件${m.unused_list.length ? `(例: ${m.unused_list.join("、")})` : ""}`));
+    const k = d.cost;
+    const cost = $("dash-cost");
+    cost.textContent = `${yen(k.this_month_jpy)}(月末までの見込み ${yen(k.projected_jpy)}${k.budget_jpy ? `・予算 ${k.budget_jpy.toLocaleString("ja-JP")}円` : ""})`;
+    cost.className = k.over_budget || k.may_exceed_budget ? "hint audit-failed" : "hint";
+  } catch (err) { showMessage(err.message, true); }
+}
+$("dash-days").addEventListener("change", loadDashboard);
 
 async function loadFeedback() {
   try {

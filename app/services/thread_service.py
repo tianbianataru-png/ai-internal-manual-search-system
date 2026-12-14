@@ -38,6 +38,7 @@ def record(thread_key: str | None, user_id: int, history_id: int) -> None:
 
 def ask(question: str, user_id: int, thread_key: str | None) -> dict:
     """スレッドの続きとして質問し、このやり取りも記録する。"""
-    result = qa_service.ask(question, user_id, previous_ids=previous_ids(thread_key, user_id))
+    channel = (thread_key or "web").split(":")[0]  # slack / teams(スレッドの鍵の先頭。利用状況の集計用)
+    result = qa_service.ask(question, user_id, previous_ids=previous_ids(thread_key, user_id), channel=channel)
     record(thread_key, user_id, result["id"])
     return result

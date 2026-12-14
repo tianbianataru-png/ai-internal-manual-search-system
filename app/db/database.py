@@ -129,6 +129,7 @@ CREATE TABLE IF NOT EXISTS chat_history (
     answer     TEXT NOT NULL,
     sources    TEXT NOT NULL DEFAULT '[]',  -- 出典情報(JSON文字列)
     rating     INTEGER,                     -- 回答の評価: 1=役に立った / -1=役に立たなかった / NULL=未評価
+    channel    TEXT NOT NULL DEFAULT 'web', -- 質問の経路: web / slack / teams
     created_at TEXT NOT NULL DEFAULT (datetime('now', 'localtime'))
 );
 CREATE INDEX IF NOT EXISTS idx_chat_user ON chat_history(user_id, created_at);
@@ -200,6 +201,8 @@ def init_db() -> None:
         cols = [r["name"] for r in conn.execute("PRAGMA table_info(chat_history)")]
         if "rating" not in cols:
             conn.execute("ALTER TABLE chat_history ADD COLUMN rating INTEGER")
+        if "channel" not in cols:  # 質問の経路(web / slack / teams)。ダッシュボードの集計用
+            conn.execute("ALTER TABLE chat_history ADD COLUMN channel TEXT NOT NULL DEFAULT 'web'")
         cols = [r["name"] for r in conn.execute("PRAGMA table_info(users)")]
         for name, ddl in (("disabled", "INTEGER NOT NULL DEFAULT 0"), ("failed_count", "INTEGER NOT NULL DEFAULT 0"),
                           ("locked_until", "INTEGER"), ("email", "TEXT")):
