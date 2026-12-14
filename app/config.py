@@ -13,7 +13,7 @@ class Settings(BaseSettings):
     )
 
     openai_api_key: str = ""
-    chat_model: str = "gpt-5-mini"
+    chat_model: str = "gpt-5.4-mini"
     embedding_model: str = "text-embedding-3-small"
 
     # スキャンPDFの文字の読み取り(OCR)。OpenAIの画像入力を使うので、ページ画像がOpenAIに送られ、1ページごとに料金がかかる

@@ -19,7 +19,7 @@ from collections import OrderedDict
 import jwt
 
 from app.config import get_settings
-from app.services import auth_service, qa_service, slack_service
+from app.services import auth_service, qa_service, slack_service, thread_service
 from app.services.embedding import EmbeddingError
 
 logger = logging.getLogger(__name__)
@@ -197,7 +197,7 @@ def answer_for(activity: dict) -> str:
     if user is None:
         return MSG_UNLINKED
     try:
-        return format_reply(qa_service.ask(question, user["id"]))
+        return format_reply(thread_service.ask(question, user["id"], f"teams:{activity['conversation']['id']}"))
     except (qa_service.QuestionError, qa_service.ChatError, EmbeddingError) as e:
         return str(e)
     except Exception:

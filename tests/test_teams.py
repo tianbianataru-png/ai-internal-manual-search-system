@@ -189,3 +189,18 @@ def test_format_reply_escapes_and_truncates():
 def test_extract_question():
     assert teams_service.extract_question("<at>マニュアルBot</at> こんにちは&nbsp; ") == "こんにちは"
     assert teams_service.extract_question("有給は&lt;何日&gt;?") == "有給は<何日>?"
+
+
+# ---- 会話の続き(同じ会話) ----
+def test_follow_up_in_same_conversation_uses_previous_turn(env, monkeypatch):
+    admin, _, _ = env
+    _link(admin)
+    seen = []
+    monkeypatch.setattr(qa_service, "_generate_answer",
+                        lambda q, hits, client=None, history=None: seen.append(history) or "入社6か月後からです。[1]")
+    _post(admin, _activity(id_="a1"))
+    _post(admin, _activity("<at>マニュアルBot</at> それはいつまで?", id_="a2"))
+    other = _activity("別の会話", id_="a3")
+    other["conversation"] = {"id": "19:other@thread.tacv2"}
+    _post(admin, other)
+    assert seen[0] == [] and [h["question"] for h in seen[1]] == ["有給はいつから?"] and seen[2] == []

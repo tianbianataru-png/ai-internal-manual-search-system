@@ -207,3 +207,45 @@ def test_format_reply_escapes_and_truncates():
 
 def test_extract_question():
     assert slack_service.extract_question("<@U123ABC> こんにちは  ") == "こんにちは"
+
+
+# ---- 会話の続き(同じスレッド) ----
+def _capture_history(monkeypatch):
+    seen = []
+    monkeypatch.setattr(qa_service, "_generate_answer",
+                        lambda q, hits, client=None, history=None: seen.append(history) or "入社6か月後からです。[1]")
+    return seen
+
+
+def test_follow_up_in_same_thread_uses_previous_turn(env, monkeypatch):
+    admin, posted, _ = env
+    _link(admin)
+    seen = _capture_history(monkeypatch)
+    _post(admin, _mention(ts="1.1"))
+    _post(admin, _mention("<@UBOT> それはいつまで?", ts="1.2", thread_ts="1.1"))
+    assert seen[0] == []
+    assert [h["question"] for h in seen[1]] == ["有給はいつから?"]
+    assert posted[1][2] == "1.1"  # 同じスレッドに返信する
+
+
+def test_other_thread_or_other_user_is_not_a_follow_up(env, monkeypatch):
+    admin, _, emails = env
+    _link(admin)
+    _link(admin, "hanako@example.com", "hanako")
+    emails["U2"] = "hanako@example.com"
+    seen = _capture_history(monkeypatch)
+    _post(admin, _mention(ts="1.1"))
+    _post(admin, _mention("別の質問", ts="2.1"))  # 別スレッド
+    _post(admin, _mention("横から質問", ts="1.3", thread_ts="1.1", user="U2"))  # 同じスレッドの別の人
+    assert seen == [[], [], []]
+
+
+def test_old_thread_is_treated_as_new_question(env, monkeypatch):
+    admin, _, _ = env
+    _link(admin)
+    seen = _capture_history(monkeypatch)
+    _post(admin, _mention(ts="1.1"))
+    with database.get_connection() as c:
+        c.execute("UPDATE chat_thread_turns SET created_at = datetime('now','localtime','-2 hours')")
+    _post(admin, _mention("それは?", ts="1.2", thread_ts="1.1"))
+    assert seen == [[], []]

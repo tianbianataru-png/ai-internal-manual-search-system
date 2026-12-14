@@ -17,7 +17,7 @@ import urllib.request
 from collections import OrderedDict
 
 from app.config import get_settings
-from app.services import auth_service, qa_service
+from app.services import auth_service, qa_service, thread_service
 from app.services.embedding import EmbeddingError
 
 logger = logging.getLogger(__name__)
@@ -128,7 +128,7 @@ def format_reply(result: dict) -> str:
     return text
 
 
-def answer_for(slack_user_id: str, text: str) -> str:
+def answer_for(slack_user_id: str, text: str, thread_key: str | None = None) -> str:
     """Slackの発言1件に対する返信文を作る(本人確認 → 質問 → 整形)。例外は出さず、利用者向けの文を返す。"""
     question = extract_question(text)
     if not question:
@@ -144,7 +144,7 @@ def answer_for(slack_user_id: str, text: str) -> str:
     if user is None:
         return MSG_UNLINKED
     try:
-        return format_reply(qa_service.ask(question, user["id"]))
+        return format_reply(thread_service.ask(question, user["id"], thread_key))
     except qa_service.QuestionError as e:
         return str(e)
     except (qa_service.ChatError, EmbeddingError) as e:
@@ -187,7 +187,8 @@ def handle_event(payload: dict) -> None:
             return
         if not _first_time(f"{channel}:{ts}"):  # app_mention と message が同じ発言で2回届く場合にも効く
             return
-        reply = answer_for(user_id, event.get("text", ""))
-        post_message(channel, reply, thread_ts=event.get("thread_ts") or ts)
+        thread_ts = event.get("thread_ts") or ts  # 返信先のスレッド。同じスレッドでの質問は「会話の続き」になる
+        reply = answer_for(user_id, event.get("text", ""), f"slack:{channel}:{thread_ts}")
+        post_message(channel, reply, thread_ts=thread_ts)
     except Exception:
         logger.exception("Slackのイベント処理に失敗")

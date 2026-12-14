@@ -157,6 +157,16 @@ CREATE TABLE IF NOT EXISTS api_usage (
 CREATE INDEX IF NOT EXISTS idx_api_usage_created ON api_usage(created_at);
 
 -- 小さな状態の保存(例: 見直し期限の通知を最後に送った日時)
+-- Slack/Teamsのスレッド(会話)ごとのやり取り。「会話の続き」の質問に、直前の質問と回答を踏まえるために使う
+CREATE TABLE IF NOT EXISTS chat_thread_turns (
+    id         INTEGER PRIMARY KEY AUTOINCREMENT,
+    thread_key TEXT NOT NULL,                  -- 例: slack:チャンネルID:スレッドのts / teams:会話ID
+    user_id    INTEGER NOT NULL,
+    history_id INTEGER NOT NULL,
+    created_at TEXT NOT NULL DEFAULT (datetime('now', 'localtime'))
+);
+CREATE INDEX IF NOT EXISTS idx_thread_turns ON chat_thread_turns(thread_key, user_id, id);
+
 CREATE TABLE IF NOT EXISTS app_state (
     key   TEXT PRIMARY KEY,
     value TEXT NOT NULL
