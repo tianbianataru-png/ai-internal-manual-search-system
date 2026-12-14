@@ -8,9 +8,12 @@ from fastapi.responses import Response
 
 from app.api.deps import require_admin
 from app.core.csv_util import cell as _cell
-from app.schemas.history import CostSummary, FeedbackSummary, ManualUsage, RecheckOut, ResolvedUnanswered, Unanswered, UnansweredGroup, UnansweredKey, Usage
-from app.services import audit_service, history_service, qa_service, usage_service
+from app.schemas.history import CostSummary, DraftOut, DraftRegisterIn, FeedbackSummary, ManualUsage, RecheckOut, ResolvedUnanswered, Unanswered, UnansweredGroup, UnansweredKey, Usage
+from app.services import audit_service, department_service, draft_service, history_service, qa_service, usage_service
+from app.services.department_service import DepartmentError
+from app.services.draft_service import DraftError
 from app.services.embedding import EmbeddingError
+from app.schemas.manual import ManualOut
 from app.services.history_service import HistoryError
 
 router = APIRouter(prefix="/api/feedback", tags=["feedback"], dependencies=[Depends(require_admin)])
@@ -71,6 +74,35 @@ def recheck_unanswered(body: UnansweredKey):
         raise HTTPException(status_code=400, detail=str(e))
     except EmbeddingError as e:
         raise HTTPException(status_code=502, detail=str(e))
+
+
+@router.post("/unanswered/draft", response_model=DraftOut)
+def draft_manual(body: UnansweredKey, request: Request, admin: dict = Depends(require_admin)):
+    """回答できなかった質問から、マニュアルの下書き(骨組み)を作る。事実を書く場所は【要記入】になる(AIを1回呼ぶ)。登録はしない。"""
+    try:
+        d = draft_service.generate(body.question)
+    except DraftError as e:
+        raise HTTPException(status_code=e.status_code, detail=str(e))
+    except qa_service.QuestionError as e:
+        raise HTTPException(status_code=400, detail=str(e))
+    except EmbeddingError as e:
+        raise HTTPException(status_code=502, detail=str(e))
+    audit_service.record("manual_draft", request, user=admin, detail=_short(d["question"]))
+    return d
+
+
+@router.post("/unanswered/draft/register", response_model=ManualOut, status_code=201)
+def register_draft(body: DraftRegisterIn, request: Request, admin: dict = Depends(require_admin)):
+    """編集した下書きをマニュアル(テキスト)として登録する。【要記入】が残っていると登録できない。"""
+    try:
+        dept_ids = department_service.check_ids(body.department_ids)
+        manual = draft_service.register(body.title, body.body, admin["id"], body.category, dept_ids)
+    except DepartmentError as e:
+        raise HTTPException(status_code=e.status_code, detail=str(e))
+    except DraftError as e:
+        raise HTTPException(status_code=e.status_code, detail=str(e))
+    audit_service.record("manual_upload", request, user=admin, detail=f"{manual['filename']}(下書きから)")
+    return manual
 
 
 @router.get("/unanswered/export.csv")

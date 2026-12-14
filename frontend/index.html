@@ -219,6 +219,20 @@
         </table>
         <p id="ung-empty" class="hint" hidden>回答できなかった質問はありません。</p>
         <p class="hint">「再チェック」は、今のマニュアルに答えになりそうな資料があるかを調べます(検索のみ。回答は作りません)。マニュアルを補ったら再チェックし、見つかれば「対応済み」にしてください。対応済みにしたあとにまた回答できなかったときは、自動で一覧に戻ります。</p>
+        <form id="draft-form" class="faq-form" hidden>
+          <h3>マニュアルの下書き</h3>
+          <p id="draft-question" class="meta"></p>
+          <p class="hint">AIは会社の実際のルールを知らないので、日数・金額・期限などの事実は【要記入:…】になっています。実際の内容に書き換えてから登録してください(【要記入】が残っていると登録できません)。</p>
+          <label>題名(ファイル名になります) <input id="draft-title" maxlength="60" required autocomplete="off"></label>
+          <label>本文 <textarea id="draft-body" rows="14" maxlength="12000" required></textarea></label>
+          <label>分類(任意) <input id="draft-category" maxlength="50" autocomplete="off"></label>
+          <p id="draft-left" class="meta"></p>
+          <div id="draft-related" class="meta"></div>
+          <div class="row">
+            <button type="submit" id="draft-save">マニュアルとして登録する</button>
+            <button type="button" id="draft-cancel" class="plain-btn">閉じる</button>
+          </div>
+        </form>
         <details id="ung-resolved-box" hidden>
           <summary>対応済みにした質問</summary>
           <ul id="ung-resolved" class="history"></ul>

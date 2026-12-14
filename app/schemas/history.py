@@ -1,6 +1,6 @@
 from typing import Literal
 
-from pydantic import BaseModel
+from pydantic import BaseModel, Field
 
 from app.schemas.ask import SourceOut
 
@@ -147,3 +147,18 @@ class ResolvedUnanswered(BaseModel):
 class RecheckOut(BaseModel):
     found: bool  # 今のマニュアルに、答えになりそうな資料がある
     sources: list[SourceOut]  # found なら根拠になりそうな資料、そうでなければ参考の近い資料(なければ空)
+
+
+class DraftOut(BaseModel):
+    question: str
+    title: str
+    body: str  # 下書きの本文。事実を書く場所は【要記入:…】になっている
+    related: list[SourceOut]  # 参考にした近い既存資料(なければ空)
+    placeholders: int  # 【要記入】の数
+
+
+class DraftRegisterIn(BaseModel):
+    title: str
+    body: str
+    category: str = ""
+    department_ids: list[int] = Field(default_factory=list, max_length=200)

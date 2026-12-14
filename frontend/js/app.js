@@ -860,7 +860,10 @@ async function loadFeedback() {
       const done = el("button", "danger plain", "対応済み");
       done.type = "button";
       done.addEventListener("click", () => unansweredAction("resolve", g.question, "対応済みにしました。"));
-      act.append(re, " ", done, " ", faqButton(g.question));
+      const dr = el("button", "danger plain", "下書きを作る");
+      dr.type = "button";
+      dr.addEventListener("click", () => makeDraft(g.question, dr));
+      act.append(re, " ", dr, " ", done, " ", faqButton(g.question));
       tr.append(act);
       gBody.append(tr);
     }
@@ -893,7 +896,10 @@ async function loadFeedback() {
       const done = el("button", "danger plain", "対応済み");
       done.type = "button";
       done.addEventListener("click", () => unansweredAction("resolve", u.question, "対応済みにしました。"));
-      li.append(main, re, " ", done, " ", faqButton(u.question));
+      const dr = el("button", "danger plain", "下書きを作る");
+      dr.type = "button";
+      dr.addEventListener("click", () => makeDraft(u.question, dr));
+      li.append(main, re, " ", dr, " ", done, " ", faqButton(u.question));
       unUl.append(li);
     }
   } catch (err) { showMessage(err.message, true); }
@@ -929,13 +935,65 @@ async function recheckUnanswered(question, btn, out) {
   } finally { btn.disabled = false; }
 }
 
+// 回答できなかった質問から、マニュアルの下書きを作る(AIを1回呼ぶ)。登録は、編集して【要記入】を埋めてから。
+const PLACEHOLDER = "【要記入";
+const countPlaceholders = (t) => t.split(PLACEHOLDER).length - 1;
+
+function updateDraftLeft() {
+  const n = countPlaceholders($("draft-body").value);
+  $("draft-left").textContent = n ? `【要記入】があと${n}か所残っています。` : "【要記入】はすべて埋まりました。";
+  $("draft-save").disabled = n > 0;
+}
+$("draft-body").addEventListener("input", updateDraftLeft);
+
+async function makeDraft(question, btn) {
+  clearMessage();
+  btn.disabled = true;
+  const label = btn.textContent;
+  btn.textContent = "作成中…";
+  try {
+    const d = await api("/api/feedback/unanswered/draft", {
+      method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ question }),
+    });
+    $("draft-question").textContent = `質問: ${d.question}`;
+    $("draft-title").value = d.title;
+    $("draft-body").value = d.body;
+    $("draft-category").value = "";
+    const names = [...new Set(d.related.map((s) => s.manual_name))];
+    $("draft-related").textContent = names.length ? `参考にした近い資料: ${names.join("、")}` : "近い既存資料はありませんでした。";
+    updateDraftLeft();
+    $("draft-form").hidden = false;
+    $("draft-form").scrollIntoView({ behavior: "smooth", block: "start" });
+  } catch (err) { showMessage(err.message, true); }
+  finally { btn.disabled = false; btn.textContent = label; }
+}
+
+$("draft-cancel").addEventListener("click", () => { $("draft-form").hidden = true; });
+$("draft-form").addEventListener("submit", async (e) => {
+  e.preventDefault();
+  clearMessage();
+  $("draft-save").disabled = true;
+  try {
+    const m = await api("/api/feedback/unanswered/draft/register", {
+      method: "POST", headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ title: $("draft-title").value, body: $("draft-body").value, category: $("draft-category").value }),
+    });
+    $("draft-form").hidden = true;
+    showMessage(m.status === "ready"
+      ? `「${m.filename}」を登録しました。質問を「再チェック」して、答えが見つかるか確かめてください。`
+      : `登録に失敗しました: ${m.error_message || ""}`, m.status !== "ready");
+    loadFeedback();
+  } catch (err) { showMessage(err.message, true); }
+  finally { updateDraftLeft(); }
+});
+
 // ---- 操作ログ(管理者のみ) ----
 const AUDIT_LABELS = {
   login: "ログイン", login_failed: "ログイン失敗", logout: "ログアウト", password_change: "パスワード変更(本人)",
   user_create: "ユーザー追加", user_email: "メールアドレス設定", password_reset: "パスワードリセット(管理者)", user_delete: "ユーザー削除",
   manual_upload: "マニュアル登録", manual_update: "マニュアル更新", manual_delete: "マニュアル削除", manual_category: "マニュアル分類変更", manual_restore: "マニュアルを前の版に戻す", manual_review_due: "見直し期限の変更", manual_departments: "マニュアルの閲覧部署の変更", user_departments: "ユーザーの所属部署の変更",
   department_create: "部署の追加", department_rename: "部署名の変更", department_delete: "部署の削除", manual_import: "自動取り込み", faq_create: "FAQの追加", faq_update: "FAQの変更", faq_delete: "FAQの削除", faq_enabled: "FAQの有効/無効", faq_suggest_dismiss: "FAQ候補の除外", faq_suggest_restore: "FAQ候補を戻す",
-  manual_review_done: "マニュアルの見直し完了", unanswered_resolve: "回答できなかった質問を対応済みに", unanswered_restore: "回答できなかった質問を一覧に戻す",
+  manual_review_done: "マニュアルの見直し完了", manual_draft: "マニュアルの下書きを作成", unanswered_resolve: "回答できなかった質問を対応済みに", unanswered_restore: "回答できなかった質問を一覧に戻す",
   account_locked: "アカウントのロック(失敗の連続)", user_unlock: "ロック解除(管理者)", user_disable: "ユーザー停止", user_enable: "ユーザー再開", backup: "バックアップの作成",
 };
 const AUDIT_PAGE = 100;
