@@ -122,6 +122,23 @@ CREATE TABLE IF NOT EXISTS unanswered_resolved (
     resolved_at  TEXT NOT NULL DEFAULT (datetime('now', 'localtime'))
 );
 
+-- 検索精度の評価データ。「役に立った」と評価された回答から候補が自動で溜まり、管理者が確認して「採用」したものだけを評価に使う
+-- expect は「正解のチャンクに含まれるべき文言」(JSONの文字列の配列。資料にない質問は空)
+CREATE TABLE IF NOT EXISTS eval_cases (
+    id           INTEGER PRIMARY KEY AUTOINCREMENT,
+    question     TEXT NOT NULL,
+    question_key TEXT NOT NULL UNIQUE,         -- 表記ゆれをならした質問(同じ質問は1件だけ)
+    expect       TEXT NOT NULL DEFAULT '[]',
+    manual_id    INTEGER,                      -- 出典になったマニュアル(参考。検索対象は絞らない)
+    manual_name  TEXT NOT NULL DEFAULT '',
+    context      TEXT NOT NULL DEFAULT '',     -- expect を取り出した元の文(確認用)
+    origin       TEXT NOT NULL DEFAULT 'rating',  -- rating(高評価から自動) / manual(管理者が追加)
+    status       TEXT NOT NULL DEFAULT 'candidate',  -- candidate(未確認) / approved(採用) / rejected(不採用)
+    history_id   INTEGER,
+    created_at   TEXT NOT NULL DEFAULT (datetime('now', 'localtime')),
+    decided_at   TEXT
+);
+
 CREATE TABLE IF NOT EXISTS chat_history (
     id         INTEGER PRIMARY KEY AUTOINCREMENT,
     user_id    INTEGER NOT NULL,

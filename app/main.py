@@ -13,6 +13,7 @@ from app.api.auth import router as auth_router
 from app.api.backup import router as backup_router
 from app.api.dashboard import router as dashboard_router
 from app.api.departments import router as departments_router
+from app.api.eval import router as eval_router
 from app.api.faqs import router as faqs_router
 from app.api.feedback import router as feedback_router
 from app.api.imports import router as imports_router
@@ -23,7 +24,7 @@ from app.api.teams import router as teams_router
 from app.api.users import router as users_router
 from app.config import get_settings
 from app.db.database import init_db
-from app.services import import_service, review_notify_service
+from app.services import eval_run_service, import_service, review_notify_service
 
 
 @asynccontextmanager
@@ -31,7 +32,9 @@ async def lifespan(app: FastAPI):
     init_db()  # 起動時にテーブルを用意する
     import_service.start_background()  # IMPORT_DIR があれば、共有フォルダの自動取り込みを始める
     review_notify_service.start_background()  # 通知先があれば、見直し期限の通知を始める
+    eval_run_service.start_background()  # EVAL_RUN_ENABLED=true なら、検索精度の定期チェックを始める
     yield
+    eval_run_service.stop_background()
     import_service.stop_background()
     review_notify_service.stop_background()
 
@@ -48,6 +51,7 @@ app.include_router(manuals_router)
 app.include_router(ask_router)
 app.include_router(history_router)
 app.include_router(feedback_router)
+app.include_router(eval_router)
 app.include_router(dashboard_router)
 app.include_router(audit_router)
 app.include_router(backup_router)

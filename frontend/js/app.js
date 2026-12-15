@@ -130,6 +130,7 @@ document.querySelectorAll(".tab").forEach((btn) => {
     if (btn.dataset.tab === "faqs") loadFaqs();
     if (btn.dataset.tab === "feedback") loadFeedback();
     if (btn.dataset.tab === "dashboard") loadDashboard();
+    if (btn.dataset.tab === "evals") loadEvals();
     if (btn.dataset.tab === "audit") loadAudit(true);
   });
 });
@@ -987,6 +988,123 @@ $("draft-form").addEventListener("submit", async (e) => {
   finally { updateDraftLeft(); }
 });
 
+
+// ---- 検索精度(評価データの自動蓄積・定期チェック。管理者のみ) ----
+const pct = (x) => `${Math.round(x * 100)}%`;
+const postJson = (path, body) => api(path, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(body || {}) });
+
+function renderEvalResult(r) {
+  const box = $("ev-result");
+  box.replaceChildren();
+  if (!r) return;
+  box.append(el("p", "meta", `実行: ${r.ran_at}${r.auto ? "(自動)" : ""} / 評価した質問: 答えがある${r.answerable}件・資料にない${r.unanswerable}件`));
+  const tbl = el("table"), head = el("tr");
+  for (const h of ["方式", "ヒット率", "1位", "MRR", "誤検出"]) head.append(el("th", "", h));
+  tbl.append(head);
+  for (const x of r.scores.filter((x) => x.name.startsWith("ハイブリッド") || x.name === "キーワードのみ")) {
+    const tr = el("tr");
+    tr.append(el("td", "", x.name), el("td", "", pct(x.hit_rate)), el("td", "", pct(x.top1_rate)), el("td", "", x.mrr.toFixed(2)), el("td", "", x.fp_rate == null ? "-" : pct(x.fp_rate)));
+    tbl.append(tr);
+  }
+  box.append(tbl);
+  if (r.regress.length) {
+    box.append(el("p", "message error", "基準値より悪化しています:"));
+    const ul = el("ul");
+    for (const x of r.regress) ul.append(el("li", "", x));
+    box.append(ul);
+    if (r.notified.length) box.append(el("p", "meta", `${r.notified.join("・")}に通知しました。`));
+  } else {
+    box.append(el("p", "meta", "基準値からの悪化はありません。"));
+  }
+  for (const n of r.notes) box.append(el("p", "meta", n));
+  if (r.misses.length) {
+    box.append(el("p", "meta", `正解が見つからなかった質問(${r.misses.length}件):`));
+    const ul = el("ul");
+    for (const m of r.misses) ul.append(el("li", "meta", m));
+    box.append(ul);
+  }
+}
+
+function evalCaseItem(c) {
+  const li = el("li"), main = el("div", "h-main");
+  main.append(el("div", "h-q", c.question));
+  const meta = c.origin === "manual" ? "追加: 管理者" : `高評価の回答から・出典: ${c.manual_name || "不明"}`;
+  main.append(el("div", "meta", `${meta}・${c.created_at}`));
+  if (c.context) main.append(el("div", "meta clamp", `根拠の文: ${c.context}`));
+  const ta = el("textarea");
+  ta.rows = 2; ta.maxLength = 500; ta.value = c.expect.join("\n");
+  ta.title = "正解の資料に含まれる文言(1行に1つ。空なら資料にない質問)";
+  const act = el("div", "row");
+  const btn = (label, fn) => { const b = el("button", "danger plain", label); b.type = "button"; b.addEventListener("click", fn); act.append(b, " "); };
+  const expectOf = () => ta.value.split("\n").map((x) => x.trim()).filter(Boolean);
+  if (c.status === "candidate") {
+    main.append(el("div", "meta", "正解の文言(1行に1つ):"), ta);
+    btn("採用", () => evalAction(`/api/eval/cases/${c.id}/approve`, { expect: expectOf() }, "採用しました。"));
+    btn("不採用", () => evalAction(`/api/eval/cases/${c.id}/reject`, null, "不採用にしました。"));
+  } else {
+    main.append(el("div", "meta", c.expect.length ? `正解の文言: ${c.expect.join(" / ")}` : "資料にない質問(何も見つからなければ正解)"));
+    btn("候補に戻す", () => evalAction(`/api/eval/cases/${c.id}/reset`, null, "候補に戻しました。"));
+  }
+  btn("削除", () => { if (confirm("この評価データを削除しますか?")) evalAction(`/api/eval/cases/${c.id}`, null, "削除しました。", "DELETE"); });
+  li.append(main, act);
+  return li;
+}
+
+async function evalAction(path, body, doneMessage, method = "POST") {
+  clearMessage();
+  try {
+    if (method === "DELETE") await api(path, { method });
+    else await postJson(path, body);
+    showMessage(doneMessage);
+    loadEvals(false);
+  } catch (err) { showMessage(err.message, true); }
+}
+
+async function loadEvals(collect = true) {
+  try {
+    if (collect) await api("/api/eval/collect", { method: "POST" }); // 機能の追加前に評価された回答も拾う
+    const [st, cases] = await Promise.all([api("/api/eval/status"), api("/api/eval/cases")]);
+    const stats = $("ev-stats");
+    stats.replaceChildren();
+    for (const [label, n] of [["確認待ち", st.counts.candidate], ["採用", st.counts.approved], ["不採用", st.counts.rejected]]) {
+      const d = el("div", "stat"); d.append(el("b", "", String(n)), document.createTextNode(label)); stats.append(d);
+    }
+    const ch = st.notify_channels.length ? `悪化の通知先: ${st.notify_channels.join("・")}` : "悪化の通知先は未設定(.env の REVIEW_NOTIFY_*)";
+    $("ev-status").textContent = `${st.auto_enabled ? `${st.interval_days}日ごとに自動でチェック(答えがある採用データが${st.min_cases}件以上のとき)` : "自動チェックは無効(.env の EVAL_RUN_ENABLED=true で有効)"} / ${ch} / `
+      + (st.baseline ? `基準値: ${st.baseline.saved_at}(答えがある${st.baseline.answerable}件)` : "基準値: 未設定(最初のチェックの結果が基準値になります)");
+    renderEvalResult(st.last);
+    const by = (s) => cases.filter((c) => c.status === s);
+    const fill = (id, list) => $(id).replaceChildren(...list.map(evalCaseItem));
+    fill("ev-candidates", by("candidate")); fill("ev-approved", by("approved")); fill("ev-rejected", by("rejected"));
+    $("ev-empty").hidden = by("candidate").length > 0;
+  } catch (err) { showMessage(err.message, true); }
+}
+
+$("ev-run").addEventListener("click", async () => {
+  clearMessage();
+  const b = $("ev-run");
+  b.disabled = true; b.textContent = "チェックしています…";
+  try { renderEvalResult(await postJson("/api/eval/run")); loadEvals(false); }
+  catch (err) { showMessage(err.message, true); }
+  finally { b.disabled = false; b.textContent = "今すぐチェックする"; }
+});
+$("ev-baseline").addEventListener("click", async () => {
+  clearMessage();
+  try { await postJson("/api/eval/baseline"); showMessage("今回の結果を基準値にしました。"); loadEvals(false); }
+  catch (err) { showMessage(err.message, true); }
+});
+$("ev-export").addEventListener("click", () => { window.location.href = "/api/eval/export.json"; });
+$("ev-form").addEventListener("submit", async (e) => {
+  e.preventDefault();
+  clearMessage();
+  try {
+    await postJson("/api/eval/cases", { question: $("ev-q").value, expect: $("ev-expect").value.split("\n").map((x) => x.trim()).filter(Boolean) });
+    $("ev-q").value = ""; $("ev-expect").value = "";
+    showMessage("評価データを追加しました。");
+    loadEvals(false);
+  } catch (err) { showMessage(err.message, true); }
+});
+
 // ---- 操作ログ(管理者のみ) ----
 const AUDIT_LABELS = {
   login: "ログイン", login_failed: "ログイン失敗", logout: "ログアウト", password_change: "パスワード変更(本人)",
@@ -994,6 +1112,7 @@ const AUDIT_LABELS = {
   manual_upload: "マニュアル登録", manual_update: "マニュアル更新", manual_delete: "マニュアル削除", manual_category: "マニュアル分類変更", manual_restore: "マニュアルを前の版に戻す", manual_review_due: "見直し期限の変更", manual_departments: "マニュアルの閲覧部署の変更", user_departments: "ユーザーの所属部署の変更",
   department_create: "部署の追加", department_rename: "部署名の変更", department_delete: "部署の削除", manual_import: "自動取り込み", faq_create: "FAQの追加", faq_update: "FAQの変更", faq_delete: "FAQの削除", faq_enabled: "FAQの有効/無効", faq_suggest_dismiss: "FAQ候補の除外", faq_suggest_restore: "FAQ候補を戻す",
   manual_review_done: "マニュアルの見直し完了", manual_draft: "マニュアルの下書きを作成", unanswered_resolve: "回答できなかった質問を対応済みに", unanswered_restore: "回答できなかった質問を一覧に戻す",
+  eval_case_add: "評価データの追加", eval_case_approve: "評価データの採用", eval_case_reject: "評価データの不採用", eval_case_delete: "評価データの削除", eval_run: "検索精度のチェック", eval_baseline: "検索精度の基準値の更新",
   account_locked: "アカウントのロック(失敗の連続)", user_unlock: "ロック解除(管理者)", user_disable: "ユーザー停止", user_enable: "ユーザー再開", backup: "バックアップの作成",
 };
 const AUDIT_PAGE = 100;

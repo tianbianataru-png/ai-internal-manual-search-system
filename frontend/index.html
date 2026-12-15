@@ -33,6 +33,7 @@
         <button class="tab admin-only" data-tab="faqs" hidden>FAQ</button>
         <button class="tab admin-only" data-tab="imports" hidden>自動取り込み</button>
         <button class="tab admin-only" data-tab="feedback" hidden>回答の評価</button>
+        <button class="tab admin-only" data-tab="evals" hidden>検索精度</button>
         <button class="tab admin-only" data-tab="audit" hidden>操作ログ</button>
         <button class="tab admin-only" data-tab="backup" hidden>バックアップ</button>
         <button class="tab" data-tab="account">パスワード変更</button>
@@ -246,6 +247,37 @@
         <p>ユーザー・質問履歴・登録マニュアル(元ファイルと検索データ)・操作ログを、1つのZIPファイルにまとめて保存します。</p>
         <button type="button" id="backup-download">バックアップをダウンロード</button>
         <p class="hint">ZIPにはパスワードのハッシュなどの秘密情報が含まれます。安全な場所に保管してください。復元はサーバーを止めて、コマンドで行います(READMEを参照)。</p>
+      </section>
+
+      <section id="tab-evals" class="panel" hidden>
+        <p class="hint">「役に立った」と評価された回答から、検索精度を測るための評価データ(質問と、正解の資料に含まれるはずの文言)の候補が自動で溜まります。内容を確認して「採用」したものだけが、精度のチェックに使われます。</p>
+        <div id="ev-stats" class="stats"></div>
+        <h3>精度のチェック</h3>
+        <p id="ev-status" class="hint"></p>
+        <div class="row">
+          <button type="button" id="ev-run">今すぐチェックする</button>
+          <button type="button" id="ev-baseline">今回の結果を基準値にする</button>
+          <button type="button" id="ev-export">採用した評価データをダウンロード</button>
+        </div>
+        <div id="ev-result"></div>
+        <h3>確認待ちの候補</h3>
+        <ul id="ev-candidates" class="history"></ul>
+        <p id="ev-empty" class="hint" hidden>確認待ちの候補はありません。</p>
+        <details id="ev-approved-box">
+          <summary>採用した評価データ</summary>
+          <ul id="ev-approved" class="history"></ul>
+        </details>
+        <details id="ev-rejected-box">
+          <summary>不採用にした候補</summary>
+          <ul id="ev-rejected" class="history"></ul>
+        </details>
+        <form id="ev-form" class="faq-form">
+          <h3>評価データを自分で追加する</h3>
+          <label>質問 <input id="ev-q" maxlength="500" required autocomplete="off"></label>
+          <label>正解の資料に含まれる文言(1行に1つ。空なら「資料にない質問」=何も見つからなければ正解) <textarea id="ev-expect" rows="2" maxlength="500"></textarea></label>
+          <div class="row"><button type="submit">追加して採用する</button></div>
+        </form>
+        <p class="hint">文言は、回答の根拠になった文から自動で選んでいます。内容が変わっても残る、短めの言葉に直しても構いません。コマンドでも <code>python -m app.eval_search --db</code> で同じデータを使えます。定期チェックと悪化の通知は .env の <code>EVAL_RUN_ENABLED</code> などで設定します。</p>
       </section>
 
       <section id="tab-audit" class="panel" hidden>

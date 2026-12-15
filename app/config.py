@@ -70,6 +70,13 @@ class Settings(BaseSettings):
     review_notify_teams_webhook_url: str = ""
     review_notify_interval_days: int = 7  # 通知する間隔(日)。該当するマニュアルがなければ送らない
 
+    # 検索精度の定期チェック: 採用した評価データで検索精度を測り、基準値より悪化したら通知する(質問ごとにベクトル化の料金がかかる。リランキング・言い換えが有効なら、AI呼び出しも増える)
+    # 通知先は見直し期限の通知と同じWebhook(REVIEW_NOTIFY_*)。無効のままでも、画面から手動で実行できる
+    eval_run_enabled: bool = False
+    eval_run_interval_days: int = 7
+    eval_run_min_cases: int = 5  # 採用した「答えがある」質問がこれ未満なら、定期実行はしない(少ないと数値が不安定)
+    eval_run_tolerance: float = 0.05  # 基準値からの悪化をこの幅まで許容する
+
     # ログイン
     session_hours: int = 8
     cookie_secure: bool = False  # HTTPSで公開するときは true にする

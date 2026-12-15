@@ -16,6 +16,7 @@ ACTIONS = (
     "manual_import", "faq_create", "faq_update", "faq_delete", "faq_enabled",
     "faq_suggest_dismiss", "faq_suggest_restore",
     "manual_review_done", "unanswered_resolve", "unanswered_restore", "review_notify",
+    "eval_case_approve", "eval_case_reject", "eval_case_delete", "eval_case_add", "eval_run", "eval_baseline",
 )
 MAX_DETAIL = 200
 

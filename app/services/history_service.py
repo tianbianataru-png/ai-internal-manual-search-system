@@ -103,6 +103,9 @@ def set_rating(history_id: int, user_id: int, rating: str | None) -> None:
         )
         if cur.rowcount == 0:
             raise HistoryError("履歴が見つかりません。", 404)
+    if rating == "good":  # 「役に立った」の回答は、検索精度の評価データの候補にする
+        from app.services import eval_case_service
+        eval_case_service.collect_safely(history_id)
 
 
 def _bad_item(row) -> dict:
