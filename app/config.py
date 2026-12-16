@@ -77,6 +77,11 @@ class Settings(BaseSettings):
     eval_run_min_cases: int = 5  # 採用した「答えがある」質問がこれ未満なら、定期実行はしない(少ないと数値が不安定)
     eval_run_tolerance: float = 0.05  # 基準値からの悪化をこの幅まで許容する
 
+    # 操作ログ: 質問文を記録するか(false なら、質問した事実と見た資料の名前だけ残す)。
+    # AUDIT_HMAC_KEY を設定すると、改ざん検知のハッシュが鍵つきになる(あとから変えると、それ以前のログの検証は失敗する)
+    audit_log_questions: bool = True
+    audit_hmac_key: str = ""
+
     # ログイン
     session_hours: int = 8
     cookie_secure: bool = False  # HTTPSで公開するときは true にする

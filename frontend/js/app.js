@@ -1113,30 +1113,53 @@ const AUDIT_LABELS = {
   department_create: "部署の追加", department_rename: "部署名の変更", department_delete: "部署の削除", manual_import: "自動取り込み", faq_create: "FAQの追加", faq_update: "FAQの変更", faq_delete: "FAQの削除", faq_enabled: "FAQの有効/無効", faq_suggest_dismiss: "FAQ候補の除外", faq_suggest_restore: "FAQ候補を戻す",
   manual_review_done: "マニュアルの見直し完了", manual_draft: "マニュアルの下書きを作成", unanswered_resolve: "回答できなかった質問を対応済みに", unanswered_restore: "回答できなかった質問を一覧に戻す",
   eval_case_add: "評価データの追加", eval_case_approve: "評価データの採用", eval_case_reject: "評価データの不採用", eval_case_delete: "評価データの削除", eval_run: "検索精度のチェック", eval_baseline: "検索精度の基準値の更新",
+  ask: "質問", manual_view: "マニュアルを開く・ダウンロード", manual_version_download: "古い版のダウンロード",
   account_locked: "アカウントのロック(失敗の連続)", user_unlock: "ロック解除(管理者)", user_disable: "ユーザー停止", user_enable: "ユーザー再開", backup: "バックアップの作成",
 };
 const AUDIT_PAGE = 100;
 let auditOffset = 0;
 
 for (const [value, label] of Object.entries(AUDIT_LABELS)) $("audit-action").append(new Option(label, value));
+function auditParams() {
+  const q = new URLSearchParams();
+  for (const [key, id] of [["action", "audit-action"], ["username", "audit-user"], ["keyword", "audit-keyword"],
+                           ["date_from", "audit-from"], ["date_to", "audit-to"]]) {
+    const v = $(id).value.trim();
+    if (v) q.set(key, v);
+  }
+  return q;
+}
 $("audit-action").addEventListener("change", () => loadAudit(true));
+$("audit-search").addEventListener("click", () => loadAudit(true));
+for (const id of ["audit-user", "audit-keyword"]) $(id).addEventListener("keydown", (e) => { if (e.key === "Enter") loadAudit(true); });
+for (const id of ["audit-from", "audit-to"]) $(id).addEventListener("change", () => loadAudit(true));
+$("audit-verify").addEventListener("click", async () => {
+  const out = $("audit-verify-result");
+  try {
+    const r = await api("/api/audit/verify");
+    out.hidden = false;
+    out.className = r.ok ? "hint" : "hint audit-failed";
+    out.textContent = r.ok
+      ? `異常は見つかりませんでした(確認した記録: ${r.checked}件${r.legacy ? `・検証機能の導入前で確認できない記録: ${r.legacy}件` : ""})。`
+      : `記録に書き換えや削除の疑いがあります(ID ${r.broken_id} の付近)。バックアップと照らし合わせてください。`;
+  } catch (err) { showMessage(err.message, true); }
+});
 $("backup-download").addEventListener("click", () => {
   window.location.href = "/api/backup/download";
 });
 $("un-csv").addEventListener("click", () => { window.location.href = "/api/feedback/unanswered/export.csv"; });
 $("un-evalset").addEventListener("click", () => { window.location.href = "/api/feedback/unanswered/eval-set.json"; });
 $("audit-csv").addEventListener("click", () => {
-  const action = $("audit-action").value;
-  window.location.href = "/api/audit/export.csv" + (action ? `?action=${encodeURIComponent(action)}` : ""); // 現在の絞り込みで出力
+  const q = auditParams().toString();
+  window.location.href = "/api/audit/export.csv" + (q ? `?${q}` : ""); // 現在の絞り込みで出力
 });
 $("audit-more").addEventListener("click", () => loadAudit(false));
 
 async function loadAudit(reset) {
   if (reset) { auditOffset = 0; $("audit-list").replaceChildren(); }
   try {
-    const action = $("audit-action").value;
-    const q = new URLSearchParams({ limit: AUDIT_PAGE, offset: auditOffset });
-    if (action) q.set("action", action);
+    const q = auditParams();
+    q.set("limit", AUDIT_PAGE); q.set("offset", auditOffset);
     const rows = await api(`/api/audit?${q}`);
     const tbody = $("audit-list");
     for (const r of rows) {

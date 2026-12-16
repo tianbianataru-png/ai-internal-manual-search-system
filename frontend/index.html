@@ -282,7 +282,14 @@
 
       <section id="tab-audit" class="panel" hidden>
         <label class="scope">操作の種類: <select id="audit-action"><option value="">すべて</option></select></label>
+        <label class="scope">ユーザー: <input id="audit-user" type="search" maxlength="50" placeholder="部分一致"></label>
+        <label class="scope">内容: <input id="audit-keyword" type="search" maxlength="100" placeholder="質問文・資料名など"></label>
+        <label class="scope">期間: <input id="audit-from" type="date"> 〜 <input id="audit-to" type="date"></label>
+        <button type="button" id="audit-search">絞り込む</button>
         <button type="button" id="audit-csv">CSVでダウンロード</button>
+        <button type="button" id="audit-verify">ログを検証</button>
+        <p id="audit-verify-result" class="hint" hidden></p>
+        <p class="hint">質問・資料の閲覧(ブラウザで開く・ダウンロード)・古い版のダウンロードも記録されます。「ログを検証」で、記録が書き換え・削除されていないかを確かめられます。</p>
         <table>
           <thead><tr><th>日時</th><th>操作</th><th>ユーザー</th><th>内容</th><th>IPアドレス</th></tr></thead>
           <tbody id="audit-list"></tbody>

@@ -67,12 +67,13 @@ def list_versions(manual_id: int, admin: dict = Depends(require_admin)):
 
 
 @router.get("/{manual_id}/versions/{version}/file")
-def download_version(manual_id: int, version: int, admin: dict = Depends(require_admin)):
+def download_version(manual_id: int, version: int, request: Request, admin: dict = Depends(require_admin)):
     """古い版の元ファイルをダウンロードする。管理者のみ(古い内容は一般には見せない)。"""
     try:
         path, name = manual_service.get_version_file(manual_id, version)
     except ManualError as e:
         raise _http(e)
+    audit_service.record("manual_version_download", request, user=admin, detail=f"{name}(版{version})")
     return FileResponse(path, filename=name)
 
 
@@ -156,7 +157,7 @@ def list_manuals(user: dict = Depends(get_current_user)):
 
 
 @router.get("/{manual_id}/file")
-def download_manual(manual_id: int, inline: bool = False, user: dict = Depends(get_current_user)):
+def download_manual(manual_id: int, request: Request, inline: bool = False, user: dict = Depends(get_current_user)):
     """登録されている元のファイルを返す(見られるマニュアルだけ。見られないものは「見つかりません」)。
     inline=true で PDF はダウンロードせずブラウザの中で開く(URLの末尾に #page=3 を付けるとそのページが開く)。PDF以外は常にダウンロード。"""
     try:
@@ -165,6 +166,8 @@ def download_manual(manual_id: int, inline: bool = False, user: dict = Depends(g
         path, name = manual_service.get_file(manual_id)
     except ManualError as e:
         raise _http(e)
+    if request.headers.get("range", "bytes=0-").startswith("bytes=0-"):  # ブラウザの続き読み込み(2回目以降の範囲指定)は記録しない
+        audit_service.record("manual_view", request, user=user, detail=f"{name}{'(ブラウザで開く)' if inline and path.suffix.lower() == '.pdf' else ''}")
     if inline and path.suffix.lower() == ".pdf":
         return FileResponse(path, filename=name, media_type="application/pdf", content_disposition_type="inline",
                             headers={"X-Content-Type-Options": "nosniff"})

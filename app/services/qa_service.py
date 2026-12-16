@@ -7,7 +7,7 @@ from openai import OpenAI
 from app.config import get_settings
 from app.db import vector_store
 from app.db.database import get_connection
-from app.services import department_service, faq_service, highlight_service, manual_service, query_expansion, rerank_service, search_service, usage_service
+from app.services import audit_service, department_service, faq_service, highlight_service, manual_service, query_expansion, rerank_service, search_service, usage_service
 from app.services.embedding import EmbeddingError, embed_query, embed_texts
 
 TOP_K = 5
@@ -180,6 +180,7 @@ def _faq_hit(question: str, user_id: int, manual_id: int | None, category: str |
             "INSERT INTO chat_history(user_id, question, answer, sources, channel) VALUES (?,?,?,?,?)",
             (user_id, question, faq["answer"], json.dumps(sources, ensure_ascii=False), channel),
         ).lastrowid
+    audit_service.record_ask(user_id, question, sources, channel)
     return {"id": history_id, "question": question, "answer": faq["answer"], "sources": sources, "related": [],
             "from_faq": True}
 
@@ -234,6 +235,7 @@ def _finish(question: str, user_id: int, answer: str, hits: list[dict], loose: l
             "INSERT INTO chat_history(user_id, question, answer, sources, channel) VALUES (?,?,?,?,?)",
             (user_id, question, answer, json.dumps(sources, ensure_ascii=False), channel),
         ).lastrowid
+    audit_service.record_ask(user_id, question, sources, channel)
     return {"id": history_id, "question": question, "answer": answer, "sources": sources, "related": related,
             "stale": manual_service.stale_warnings(sources)}
 

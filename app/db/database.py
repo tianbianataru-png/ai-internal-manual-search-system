@@ -220,6 +220,9 @@ def init_db() -> None:
             conn.execute("ALTER TABLE chat_history ADD COLUMN rating INTEGER")
         if "channel" not in cols:  # 質問の経路(web / slack / teams)。ダッシュボードの集計用
             conn.execute("ALTER TABLE chat_history ADD COLUMN channel TEXT NOT NULL DEFAULT 'web'")
+        cols = [r["name"] for r in conn.execute("PRAGMA table_info(audit_log)")]
+        if "hash" not in cols:  # 改ざん検知用のハッシュ(以前の行は空のまま=検証の対象外)
+            conn.execute("ALTER TABLE audit_log ADD COLUMN hash TEXT")
         cols = [r["name"] for r in conn.execute("PRAGMA table_info(users)")]
         for name, ddl in (("disabled", "INTEGER NOT NULL DEFAULT 0"), ("failed_count", "INTEGER NOT NULL DEFAULT 0"),
                           ("locked_until", "INTEGER"), ("email", "TEXT")):
