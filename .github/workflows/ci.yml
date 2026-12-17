@@ -33,3 +33,23 @@ jobs:
           done
           docker logs ms
           exit 1
+      - name: 本番に近い確認(一般ユーザー・データの書き込み・再起動後の保持・compose設定)
+        run: |
+          # 一般ユーザー(root ではない)で動いている
+          test "$(docker exec ms id -u)" = "1000"
+          # データの保存先に書き込める(SQLiteが作られている)
+          docker exec ms test -f /app/data/app.db
+          # 再起動しても、保存先に置いたファイルが残る(ボリュームに保存される構成の確認は compose で行う)
+          docker exec ms sh -c 'echo ok > /app/data/persist-check.txt'
+          docker restart ms
+          for i in $(seq 1 30); do
+            if curl -fs http://127.0.0.1:8001/health >/dev/null; then break; fi
+            sleep 2
+          done
+          docker exec ms test -f /app/data/persist-check.txt
+          # docker-compose.yml の書式と、データ用ボリュームの定義
+          cp .env.example .env
+          docker compose config -q
+          docker compose config | grep -q "app_data"
+          # 未認証では API に入れない
+          test "$(curl -s -o /dev/null -w '%{http_code}' http://127.0.0.1:8001/api/manuals)" = "401"
