@@ -82,6 +82,15 @@ class Settings(BaseSettings):
     audit_log_questions: bool = True
     audit_hmac_key: str = ""
 
+    # バックアップの自動化: 毎日 BACKUP_HOUR 時以降に1回作り、復元の試しに合格したものだけを BACKUP_DIR に保存する
+    # BACKUP_DIR が空なら data/backups(サーバーと同じディスク。別のディスク・共有フォルダの指定をおすすめ)
+    # 古いものは、直近 keep_daily 個と、直近 keep_monthly か月分の「月初めの1個」を残して消す。失敗は REVIEW_NOTIFY_* の通知先に知らせる
+    backup_auto_enabled: bool = False
+    backup_dir: str = ""
+    backup_hour: int = 3
+    backup_keep_daily: int = 7
+    backup_keep_monthly: int = 6
+
     # 機密情報のマスキング: OpenAIへ送る文章から、次の種類を伏せ字にする(原文・画面の出典は変えない)
     # 種類: mynumber(マイナンバー) card(カード番号) bank(口座番号) secret(パスワード・APIキー等) email(メール) phone(電話番号)
     # マニュアルには連絡先が載るので、email・phone は初期設定では伏せない

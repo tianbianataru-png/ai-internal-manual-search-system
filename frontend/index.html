@@ -248,6 +248,18 @@
         <p>ユーザー・質問履歴・登録マニュアル(元ファイルと検索データ)・操作ログを、1つのZIPファイルにまとめて保存します。</p>
         <button type="button" id="backup-download">バックアップをダウンロード</button>
         <p class="hint">ZIPにはパスワードのハッシュなどの秘密情報が含まれます。安全な場所に保管してください。復元はサーバーを止めて、コマンドで行います(READMEを参照)。</p>
+
+        <h3>自動バックアップ</h3>
+        <p id="bk-state" class="hint"></p>
+        <p id="bk-error" class="hint audit-failed" hidden></p>
+        <button type="button" id="bk-run">今すぐ作成して検査する</button>
+        <p id="bk-result" class="hint" hidden></p>
+        <table>
+          <thead><tr><th>ファイル</th><th>作成日時</th><th>サイズ</th><th></th></tr></thead>
+          <tbody id="bk-list"></tbody>
+        </table>
+        <p id="bk-empty" class="hint" hidden>保存されたバックアップはまだありません。</p>
+        <p class="hint">毎日決まった時刻にバックアップを作り、すぐに「復元の試し」(DB・検索データ・元ファイルの揃いを一時フォルダで確認。本番のデータには触れません)を行い、合格したものだけを保存します。古いものは、直近の日数分と月初めの1個を残して自動で消えます。失敗したときは、見直し期限の通知と同じSlack/Teamsに知らせます。設定は .env の BACKUP_AUTO_ENABLED / BACKUP_DIR / BACKUP_HOUR / BACKUP_KEEP_DAILY / BACKUP_KEEP_MONTHLY です。</p>
       </section>
 
       <section id="tab-evals" class="panel" hidden>

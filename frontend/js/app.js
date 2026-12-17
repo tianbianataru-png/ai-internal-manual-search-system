@@ -133,6 +133,7 @@ document.querySelectorAll(".tab").forEach((btn) => {
     if (btn.dataset.tab === "evals") loadEvals();
     if (btn.dataset.tab === "audit") loadAudit(true);
     if (btn.dataset.tab === "masking") loadMasking();
+    if (btn.dataset.tab === "backup") loadAutoBackups();
   });
 });
 
@@ -1115,7 +1116,7 @@ const AUDIT_LABELS = {
   manual_review_done: "マニュアルの見直し完了", manual_draft: "マニュアルの下書きを作成", unanswered_resolve: "回答できなかった質問を対応済みに", unanswered_restore: "回答できなかった質問を一覧に戻す",
   eval_case_add: "評価データの追加", eval_case_approve: "評価データの採用", eval_case_reject: "評価データの不採用", eval_case_delete: "評価データの削除", eval_run: "検索精度のチェック", eval_baseline: "検索精度の基準値の更新",
   ask: "質問", manual_view: "マニュアルを開く・ダウンロード", manual_version_download: "古い版のダウンロード",
-  account_locked: "アカウントのロック(失敗の連続)", user_unlock: "ロック解除(管理者)", user_disable: "ユーザー停止", user_enable: "ユーザー再開", backup: "バックアップの作成",
+  account_locked: "アカウントのロック(失敗の連続)", user_unlock: "ロック解除(管理者)", user_disable: "ユーザー停止", user_enable: "ユーザー再開", backup: "バックアップの作成", backup_auto: "自動バックアップ", backup_verify: "バックアップの検査",
 };
 const AUDIT_PAGE = 100;
 let auditOffset = 0;
@@ -1182,6 +1183,60 @@ $("mask-test").addEventListener("click", async () => {
     out.textContent = r.masked + (r.found.length ? `\n\n検出: ${r.found.map((f) => `${f.label} ${f.count}件`).join("、")}` : "\n\n(伏せる対象は見つかりませんでした)");
     out.hidden = false;
   } catch (err) { showMessage(err.message, true); }
+});
+
+// ---- 自動バックアップ ----
+function verifyText(r) {
+  const parts = [r.ok ? "復元の試しに合格しました" : "復元の試しに合格しませんでした", `(利用者${r.users}人・マニュアル${r.manuals}件・元ファイル${r.files}件・検索データ${r.chunks}件)`];
+  return parts.join("") + [...r.problems, ...(r.warnings || []).map((w) => `注意: ${w}`)].map((t) => `\n・${t}`).join("");
+}
+async function loadAutoBackups() {
+  try {
+    const d = await api("/api/backup/auto");
+    $("bk-state").textContent = (d.enabled
+      ? `自動バックアップは有効です(毎日${d.hour}時以降・次回の目安 ${d.next_run || "—"}・最後の成功 ${d.last_success || "まだありません"})。`
+      : "自動バックアップは無効です(.env の BACKUP_AUTO_ENABLED=true で有効になります)。")
+      + ` 保存先: ${d.dir} / 残す数: 直近${d.keep_daily}個+月初め${d.keep_monthly}か月分`
+      + (d.notify_channels.length ? ` / 失敗の通知先: ${d.notify_channels.join("・")}` : " / 失敗の通知先は未設定です(REVIEW_NOTIFY_* を設定すると知らせます)");
+    $("bk-error").hidden = !d.last_error;
+    $("bk-error").textContent = d.last_error ? `直近の失敗(${d.last_error_at || ""}): ${d.last_error}` : "";
+    const tbody = $("bk-list");
+    tbody.replaceChildren();
+    for (const b of d.backups) {
+      const tr = el("tr");
+      const ops = el("td");
+      const dl = el("a", "", "ダウンロード");
+      dl.href = `/api/backup/auto/files/${encodeURIComponent(b.name)}`;
+      const vb = el("button", "", "復元の試し");
+      vb.type = "button";
+      vb.addEventListener("click", async () => {
+        vb.disabled = true;
+        try {
+          const r = await api(`/api/backup/auto/verify/${encodeURIComponent(b.name)}`, { method: "POST" });
+          showMessage(`${b.name}: ${verifyText(r)}`, !r.ok);
+        } catch (err) { showMessage(err.message, true); }
+        vb.disabled = false;
+      });
+      ops.append(dl, " ", vb);
+      tr.append(el("td", "", b.name), el("td", "", b.created_at), el("td", "", `${Math.max(1, Math.round(b.size / 1024))} KB`), ops);
+      tbody.append(tr);
+    }
+    $("bk-empty").hidden = d.backups.length > 0;
+  } catch (err) { showMessage(err.message, true); }
+}
+$("bk-run").addEventListener("click", async () => {
+  const btn = $("bk-run"), out = $("bk-result");
+  btn.disabled = true;
+  out.hidden = false;
+  out.className = "hint";
+  out.textContent = "作成して検査しています…(資料が多いと時間がかかります)";
+  try {
+    const r = await api("/api/backup/auto/run", { method: "POST" });
+    out.className = r.ok ? "hint" : "hint audit-failed";
+    out.textContent = r.ok ? `${r.name} を保存しました。${verifyText(r.verify)}` : `失敗しました: ${r.error}`;
+    loadAutoBackups();
+  } catch (err) { out.className = "hint audit-failed"; out.textContent = err.message; }
+  btn.disabled = false;
 });
 
 $("backup-download").addEventListener("click", () => {

@@ -64,7 +64,7 @@ Caddy を `caddy run` などで起動すれば、https://manual.example.co.jp/ �
 | ログを見る | `docker compose logs -f app` |
 | 停止 / 再開 | `docker compose stop` / `docker compose start` |
 | アプリを更新する | `git pull` してから `docker compose up -d --build`(データは残ります) |
-| バックアップ | 管理者でログインし、「バックアップ」タブからZIPをダウンロード(定期的に、別の場所へ保管) |
+| バックアップ | `.env` で `BACKUP_AUTO_ENABLED=true` と `BACKUP_DIR`(別ディスク・共有フォルダ。`docker-compose.yml` のコメントの手順でマウント)を設定すると、毎日自動で作成・検査・整理されます(README「自動バックアップ」)。手動は「バックアップ」タブからZIPをダウンロード |
 | 復元 | 下記 |
 
 ### 復元
@@ -86,6 +86,6 @@ docker compose start
 - [ ] `.env` の `OPENAI_API_KEY` を設定した
 - [ ] HTTPS で公開し、`COOKIE_SECURE=true` にした
 - [ ] 管理者のパスワードは推測されにくいものにした(8文字以上。長いほど安全)
-- [ ] 「バックアップ」タブからバックアップを取り、別の場所に保管した
+- [ ] 自動バックアップを有効にし、保存先を別のディスク・共有フォルダにした(「バックアップ」タブの「今すぐ作成して検査する」で合格を確認した)
 - [ ] サーバーの外から `http://サーバー:8001` に直接つながらないことを確認した
 - [ ] 試験用のユーザーを削除した
