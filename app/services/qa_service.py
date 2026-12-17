@@ -7,7 +7,7 @@ from openai import OpenAI
 from app.config import get_settings
 from app.db import vector_store
 from app.db.database import get_connection
-from app.services import audit_service, department_service, faq_service, highlight_service, manual_service, query_expansion, rerank_service, search_service, usage_service
+from app.services import audit_service, department_service, faq_service, highlight_service, manual_service, masking_service, query_expansion, rerank_service, search_service, usage_service
 from app.services.embedding import EmbeddingError, embed_query, embed_texts
 
 TOP_K = 5
@@ -62,17 +62,19 @@ def _build_request(question: str, hits: list[dict], client: OpenAI | None, histo
     if not s.openai_api_key and client is None:
         raise ChatError("OpenAI APIキーが設定されていません。.env の OPENAI_API_KEY を確認してください。")
     client = client or OpenAI(api_key=s.openai_api_key)
+    # 外へ送る分だけ機密情報を伏せる(出典として画面に出す原文は変えない)
+    texts = masking_service.mask_many([h["text"] for h in hits], "answer")
     context = "\n\n".join(
         f"[{i}] ({h['metadata'].get('filename', '不明')}"
         + (f" p.{h['metadata']['page']}" if "page" in h["metadata"] else "")
-        + f")\n{h['text']}"
-        for i, h in enumerate(hits, start=1)
+        + f")\n{t}"
+        for i, (h, t) in enumerate(zip(hits, texts), start=1)
     )
-    user_msg = f"<資料>\n{context}\n</資料>\n\n質問: {question}"
+    user_msg = f"<資料>\n{context}\n</資料>\n\n質問: {masking_service.mask(question, 'answer')}"
     messages = [{"role": "system", "content": SYSTEM_PROMPT}]
     for turn in history or []:  # 直前までの会話(指示語を補うため)
-        messages.append({"role": "user", "content": turn["question"]})
-        messages.append({"role": "assistant", "content": turn["answer"][:MAX_PREV_ANSWER]})
+        messages.append({"role": "user", "content": masking_service.mask(turn["question"], "answer")})
+        messages.append({"role": "assistant", "content": masking_service.mask(turn["answer"][:MAX_PREV_ANSWER], "answer")})
     messages.append({"role": "user", "content": user_msg})
     return client, s.chat_model, messages
 

@@ -11,7 +11,7 @@ import re
 from openai import OpenAI
 
 from app.config import get_settings
-from app.services import manual_service, qa_service, usage_service
+from app.services import manual_service, masking_service, qa_service, usage_service
 
 log = logging.getLogger(__name__)
 
@@ -72,7 +72,7 @@ def generate(question: str, client: OpenAI | None = None) -> dict:
             model=s.chat_model,
             messages=[
                 {"role": "system", "content": SYSTEM_PROMPT},
-                {"role": "user", "content": f"質問: {q}\n\n参考資料:\n{_context(related)}"},
+                {"role": "user", "content": masking_service.mask(f"質問: {q}\n\n参考資料:\n{_context(related)}", "draft")},
             ],
             response_format={"type": "json_object"},
         )

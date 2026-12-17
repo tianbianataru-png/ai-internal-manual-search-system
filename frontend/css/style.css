@@ -113,3 +113,5 @@ th, td { text-align: left; padding: 8px; border-bottom: 1px solid #e3e3e3; }
 .hbar .track { background: #eef1f5; border-radius: 4px; height: 12px; }
 .hbar .fill { background: #1f6feb; height: 100%; border-radius: 4px; }
 .hbar .num { text-align: right; }
+
+#mask-output { white-space: pre-wrap; background: #f6f6f6; padding: 8px 10px; border-radius: 4px; }

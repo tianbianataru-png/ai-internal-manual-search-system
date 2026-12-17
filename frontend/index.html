@@ -35,6 +35,7 @@
         <button class="tab admin-only" data-tab="feedback" hidden>回答の評価</button>
         <button class="tab admin-only" data-tab="evals" hidden>検索精度</button>
         <button class="tab admin-only" data-tab="audit" hidden>操作ログ</button>
+        <button class="tab admin-only" data-tab="masking" hidden>機密情報</button>
         <button class="tab admin-only" data-tab="backup" hidden>バックアップ</button>
         <button class="tab" data-tab="account">パスワード変更</button>
       </nav>
@@ -296,6 +297,30 @@
         </table>
         <p id="audit-empty" class="hint" hidden>ログはありません。</p>
         <button id="audit-more" type="button" class="more" hidden>さらに表示</button>
+      </section>
+
+      <section id="tab-masking" class="panel" hidden>
+        <div class="dash-head">
+          <h3>機密情報のマスキング</h3>
+          <label>期間 <select id="mask-days"><option value="7">直近7日</option><option value="30" selected>直近30日</option><option value="90">直近90日</option></select></label>
+        </div>
+        <p>OpenAI(外部)へ送る質問・資料の文章から、次の種類を伏せ字(例: 【マイナンバー】)にして送ります。登録した原文・質問履歴・画面に出す出典は変わりません。</p>
+        <p id="mask-state" class="hint"></p>
+        <table>
+          <thead><tr><th>種類</th><th>状態</th><th>検出した件数</th></tr></thead>
+          <tbody id="mask-cats"></tbody>
+        </table>
+        <h4>送った場面ごとの検出件数</h4>
+        <table>
+          <thead><tr><th>場面</th><th>件数</th></tr></thead>
+          <tbody id="mask-points"></tbody>
+        </table>
+        <h4>伏せ字を試す</h4>
+        <label>文章 <textarea id="mask-input" rows="4" maxlength="5000" placeholder="例: パスワード: Abcd1234xyz / 口座番号 1234567"></textarea></label>
+        <button type="button" id="mask-test">伏せ字にして確認する</button>
+        <pre id="mask-output" class="hint" hidden></pre>
+        <p class="hint">試した文章は保存されず、件数にも数えません。設定は .env の MASKING_ENABLED / MASKING_CATEGORIES で変更します(変更後はサーバーの再起動が必要です)。</p>
+        <p id="mask-ocr" class="hint audit-failed" hidden>スキャンPDFの文字の読み取り(OCR)は、ページの画像をそのままOpenAIへ送るため、マスキングできません。送りたくない場合は .env で OCR_ENABLED=false にしてください。</p>
       </section>
 
       <section id="tab-departments" class="panel" hidden>

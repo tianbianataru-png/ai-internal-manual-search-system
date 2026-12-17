@@ -82,6 +82,12 @@ class Settings(BaseSettings):
     audit_log_questions: bool = True
     audit_hmac_key: str = ""
 
+    # 機密情報のマスキング: OpenAIへ送る文章から、次の種類を伏せ字にする(原文・画面の出典は変えない)
+    # 種類: mynumber(マイナンバー) card(カード番号) bank(口座番号) secret(パスワード・APIキー等) email(メール) phone(電話番号)
+    # マニュアルには連絡先が載るので、email・phone は初期設定では伏せない
+    masking_enabled: bool = True
+    masking_categories: str = "mynumber,card,bank,secret"
+
     # ログイン
     session_hours: int = 8
     cookie_secure: bool = False  # HTTPSで公開するときは true にする

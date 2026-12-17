@@ -2,7 +2,7 @@
 from openai import OpenAI
 
 from app.config import get_settings
-from app.services import usage_service
+from app.services import masking_service, usage_service
 
 # 1回のAPI呼び出しで送る文章の最大数(上限対策)
 BATCH_SIZE = 100
@@ -24,6 +24,7 @@ def embed_texts(texts: list[str], client: OpenAI | None = None) -> list[list[flo
     if not texts:
         return []
     client = client or _get_client()
+    texts = masking_service.mask_many(texts, "embedding")  # 外へ送る分だけ機密情報を伏せる(保存する原文は変えない)
     model = get_settings().embedding_model
     vectors: list[list[float]] = []
     try:

@@ -185,6 +185,16 @@ CREATE TABLE IF NOT EXISTS chat_thread_turns (
 );
 CREATE INDEX IF NOT EXISTS idx_thread_turns ON chat_thread_turns(thread_key, user_id, id);
 
+-- 機密情報のマスキングで検出した件数(値は記録しない)。point は送った場面(embedding/answer/expansion/rerank/draft)
+CREATE TABLE IF NOT EXISTS masking_log (
+    id         INTEGER PRIMARY KEY AUTOINCREMENT,
+    point      TEXT NOT NULL,
+    category   TEXT NOT NULL,
+    count      INTEGER NOT NULL,
+    created_at TEXT NOT NULL DEFAULT (datetime('now', 'localtime'))
+);
+CREATE INDEX IF NOT EXISTS idx_masking_created ON masking_log(created_at);
+
 CREATE TABLE IF NOT EXISTS app_state (
     key   TEXT PRIMARY KEY,
     value TEXT NOT NULL

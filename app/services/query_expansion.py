@@ -10,7 +10,7 @@ import logging
 from openai import OpenAI
 
 from app.config import get_settings
-from app.services import usage_service
+from app.services import masking_service, usage_service
 
 log = logging.getLogger(__name__)
 
@@ -56,7 +56,7 @@ def expand(question: str, client: OpenAI | None = None) -> list[str]:
             model=model,
             messages=[
                 {"role": "system", "content": SYSTEM_PROMPT.format(n=n)},
-                {"role": "user", "content": f"質問: {question}"},
+                {"role": "user", "content": f"質問: {masking_service.mask(question, 'expansion')}"},
             ],
             response_format={"type": "json_object"},
         )

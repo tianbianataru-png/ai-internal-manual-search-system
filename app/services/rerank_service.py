@@ -11,7 +11,7 @@ import logging
 from openai import OpenAI
 
 from app.config import get_settings
-from app.services import usage_service
+from app.services import masking_service, usage_service
 
 log = logging.getLogger(__name__)
 
@@ -27,10 +27,9 @@ SYSTEM_PROMPT = """あなたは検索結果の採点者です。質問と、番�
 
 
 def _build_user_message(question: str, hits: list[dict]) -> str:
-    items = "\n\n".join(
-        f"[{i}] ({h['metadata'].get('filename', '不明')})\n{h['text'][:MAX_CHARS]}" for i, h in enumerate(hits, start=1)
-    )
-    return f"<候補>\n{items}\n</候補>\n\n質問: {question}"
+    texts = masking_service.mask_many([h["text"][:MAX_CHARS] for h in hits], "rerank")
+    items = "\n\n".join(f"[{i}] ({h['metadata'].get('filename', '不明')})\n{t}" for i, (h, t) in enumerate(zip(hits, texts), start=1))
+    return f"<候補>\n{items}\n</候補>\n\n質問: {masking_service.mask(question, 'rerank')}"
 
 
 def _parse_scores(content: str, n: int) -> list[float] | None:

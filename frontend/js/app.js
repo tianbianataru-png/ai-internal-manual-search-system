@@ -132,6 +132,7 @@ document.querySelectorAll(".tab").forEach((btn) => {
     if (btn.dataset.tab === "dashboard") loadDashboard();
     if (btn.dataset.tab === "evals") loadEvals();
     if (btn.dataset.tab === "audit") loadAudit(true);
+    if (btn.dataset.tab === "masking") loadMasking();
   });
 });
 
@@ -1144,6 +1145,45 @@ $("audit-verify").addEventListener("click", async () => {
       : `記録に書き換えや削除の疑いがあります(ID ${r.broken_id} の付近)。バックアップと照らし合わせてください。`;
   } catch (err) { showMessage(err.message, true); }
 });
+// ---- 機密情報のマスキング ----
+async function loadMasking() {
+  try {
+    const d = await api(`/api/masking?days=${$("mask-days").value}`);
+    $("mask-state").textContent = d.enabled
+      ? `マスキングは有効です。この期間に伏せた件数: ${d.stats.total}件`
+      : "マスキングは無効です(.env の MASKING_ENABLED=false)。質問・資料の文章はそのままOpenAIへ送られます。";
+    $("mask-state").className = d.enabled ? "hint" : "hint audit-failed";
+    const counts = Object.fromEntries(d.stats.by_category.map((c) => [c.category, c.count]));
+    const cats = $("mask-cats");
+    cats.replaceChildren();
+    for (const c of d.categories) {
+      const tr = el("tr");
+      tr.append(el("td", "", c.label), el("td", c.enabled ? "" : "meta", c.enabled ? "伏せる" : "伏せない"), el("td", "", String(counts[c.key] || 0)));
+      cats.append(tr);
+    }
+    const pts = $("mask-points");
+    pts.replaceChildren();
+    for (const p of d.stats.by_point) {
+      const tr = el("tr");
+      tr.append(el("td", "", p.label), el("td", "", String(p.count)));
+      pts.append(tr);
+    }
+    $("mask-ocr").hidden = !d.ocr_enabled;
+  } catch (err) { showMessage(err.message, true); }
+}
+$("mask-days").addEventListener("change", loadMasking);
+$("mask-test").addEventListener("click", async () => {
+  const out = $("mask-output");
+  try {
+    const r = await api("/api/masking/test", {
+      method: "POST", headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ text: $("mask-input").value }),
+    });
+    out.textContent = r.masked + (r.found.length ? `\n\n検出: ${r.found.map((f) => `${f.label} ${f.count}件`).join("、")}` : "\n\n(伏せる対象は見つかりませんでした)");
+    out.hidden = false;
+  } catch (err) { showMessage(err.message, true); }
+});
+
 $("backup-download").addEventListener("click", () => {
   window.location.href = "/api/backup/download";
 });
