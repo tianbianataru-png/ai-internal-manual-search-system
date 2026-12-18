@@ -70,6 +70,10 @@ class Settings(BaseSettings):
     review_notify_teams_webhook_url: str = ""
     review_notify_interval_days: int = 7  # 通知する間隔(日)。該当するマニュアルがなければ送らない
 
+    # 担当者への転送: 質問の転送先のWebhook URL(https://…)。空なら、上の REVIEW_NOTIFY_* の送り先を使う(両方空なら転送は無効)
+    escalate_slack_webhook_url: str = ""
+    escalate_teams_webhook_url: str = ""
+
     # 検索精度の定期チェック: 採用した評価データで検索精度を測り、基準値より悪化したら通知する(質問ごとにベクトル化の料金がかかる。リランキング・言い換えが有効なら、AI呼び出しも増える)
     # 通知先は見直し期限の通知と同じWebhook(REVIEW_NOTIFY_*)。無効のままでも、画面から手動で実行できる
     eval_run_enabled: bool = False

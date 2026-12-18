@@ -132,6 +132,7 @@ document.querySelectorAll(".tab").forEach((btn) => {
     if (btn.dataset.tab === "dashboard") loadDashboard();
     if (btn.dataset.tab === "evals") loadEvals();
     if (btn.dataset.tab === "audit") loadAudit(true);
+    if (btn.dataset.tab === "escalations") loadEscalations();
     if (btn.dataset.tab === "masking") loadMasking();
     if (btn.dataset.tab === "backup") loadAutoBackups();
   });
@@ -325,6 +326,68 @@ async function readSSE(res, onEvent) {
 
 // ---- 質問 ----
 // 会話の続き: 直前までの履歴ID(最大3件)をサーバーに送り、指示語(「それは?」など)を補ってもらう
+// ---- 担当者への転送 ----
+let escalateEnabled = null;
+let escalateHistoryId = null;
+async function showEscalate(historyId) {
+  escalateHistoryId = historyId;
+  if (escalateEnabled === null) {
+    try { escalateEnabled = (await api("/api/escalations/status")).enabled; } catch (_) { escalateEnabled = false; }
+  }
+  $("ask-escalate").hidden = !escalateEnabled;
+  $("esc-open").hidden = false;
+  $("esc-form").hidden = true;
+  $("esc-done").hidden = true;
+  $("esc-note").value = "";
+}
+$("esc-open").addEventListener("click", () => { $("esc-open").hidden = true; $("esc-form").hidden = false; $("esc-note").focus(); });
+$("esc-cancel").addEventListener("click", () => { $("esc-open").hidden = false; $("esc-form").hidden = true; });
+$("esc-form").addEventListener("submit", async (e) => {
+  e.preventDefault();
+  const btn = $("esc-send");
+  btn.disabled = true;
+  try {
+    const r = await api("/api/escalations", {
+      method: "POST", headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ history_id: escalateHistoryId, note: $("esc-note").value }),
+    });
+    $("esc-form").hidden = true;
+    $("esc-done").hidden = false;
+    $("esc-done").textContent = r.sent ? "担当者へ送りました。返事は担当者から直接届きます。"
+      : "記録しましたが、通知が担当者に届いていない可能性があります。お急ぎのときは、直接連絡してください。";
+  } catch (err) { showMessage(err.message, true); } finally { btn.disabled = false; }
+});
+
+async function loadEscalations() {
+  try {
+    const q = $("esc-status").value;
+    const rows = await api(`/api/escalations${q ? `?status=${q}` : ""}`);
+    const tbody = $("esc-list");
+    tbody.replaceChildren();
+    $("esc-empty").hidden = rows.length > 0;
+    for (const r of rows) {
+      const tr = el("tr");
+      const sendText = r.sent.length ? r.sent.join("・") : "送信失敗";
+      tr.append(el("td", "", r.created_at), el("td", "", r.username), el("td", "", r.question), el("td", "", r.note || "—"),
+        el("td", r.sent.length ? "" : "status-error", sendText),
+        el("td", "", r.status === "open" ? "対応待ち" : `対応済み(${r.resolved_by || ""} ${r.resolved_at || ""})`));
+      const td = el("td");
+      if (r.status === "open") {
+        const b = el("button", "", "対応済みにする");
+        b.type = "button";
+        b.addEventListener("click", async () => {
+          try { await api(`/api/escalations/${r.id}/resolve`, { method: "POST" }); loadEscalations(); }
+          catch (err) { showMessage(err.message, true); }
+        });
+        td.append(b);
+      }
+      tr.append(td);
+      tbody.append(tr);
+    }
+  } catch (err) { showMessage(err.message, true); }
+}
+$("esc-status").addEventListener("change", loadEscalations);
+
 const MAX_TURNS = 3;
 let conversation = [];
 function renderConversation() {
@@ -371,6 +434,7 @@ $("ask-form").addEventListener("submit", async (e) => {
     $("sources").replaceChildren();
     $("related-box").hidden = true;
     $("ask-rating").replaceChildren();
+    $("ask-escalate").hidden = true;
     $("faq-note").hidden = true;
     $("stale-box").hidden = true;
     $("ask-result").hidden = false;
@@ -389,6 +453,7 @@ $("ask-form").addEventListener("submit", async (e) => {
         $("related-box").hidden = !related.length;
         renderSources($("related"), related);
         renderRating($("ask-rating"), data.id, null);
+        showEscalate(data.id);
         conversation = [...conversation, data.id].slice(-MAX_TURNS);
         renderConversation();
         $("question").value = ""; // 続けて質問しやすいように空にする
@@ -1115,6 +1180,7 @@ const AUDIT_LABELS = {
   department_create: "部署の追加", department_rename: "部署名の変更", department_delete: "部署の削除", manual_import: "自動取り込み", faq_create: "FAQの追加", faq_update: "FAQの変更", faq_delete: "FAQの削除", faq_enabled: "FAQの有効/無効", faq_suggest_dismiss: "FAQ候補の除外", faq_suggest_restore: "FAQ候補を戻す",
   manual_review_done: "マニュアルの見直し完了", manual_draft: "マニュアルの下書きを作成", unanswered_resolve: "回答できなかった質問を対応済みに", unanswered_restore: "回答できなかった質問を一覧に戻す",
   eval_case_add: "評価データの追加", eval_case_approve: "評価データの採用", eval_case_reject: "評価データの不採用", eval_case_delete: "評価データの削除", eval_run: "検索精度のチェック", eval_baseline: "検索精度の基準値の更新",
+  escalate: "担当者へ質問を転送", escalate_resolve: "転送した質問を対応済みに",
   ask: "質問", manual_view: "マニュアルを開く・ダウンロード", manual_version_download: "古い版のダウンロード",
   account_locked: "アカウントのロック(失敗の連続)", user_unlock: "ロック解除(管理者)", user_disable: "ユーザー停止", user_enable: "ユーザー再開", backup: "バックアップの作成", backup_auto: "自動バックアップ", backup_verify: "バックアップの検査",
 };

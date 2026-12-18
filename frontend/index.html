@@ -34,6 +34,7 @@
         <button class="tab admin-only" data-tab="imports" hidden>自動取り込み</button>
         <button class="tab admin-only" data-tab="feedback" hidden>回答の評価</button>
         <button class="tab admin-only" data-tab="evals" hidden>検索精度</button>
+        <button class="tab admin-only" data-tab="escalations" hidden>担当者への転送</button>
         <button class="tab admin-only" data-tab="audit" hidden>操作ログ</button>
         <button class="tab admin-only" data-tab="masking" hidden>機密情報</button>
         <button class="tab admin-only" data-tab="backup" hidden>バックアップ</button>
@@ -70,6 +71,16 @@
           <p id="faq-note" class="hint" hidden>これは、管理者が登録したFAQの回答です(AIが資料から作った回答ではありません)。内容が違う・古いと感じたら、「役に立たなかった」を押してください。</p>
           <div id="stale-box" class="message warn" hidden></div>
           <div id="ask-rating" class="rating"></div>
+          <div id="ask-escalate" hidden>
+            <button type="button" id="esc-open">担当者に聞く</button>
+            <form id="esc-form" hidden>
+              <textarea id="esc-note" rows="2" maxlength="500" placeholder="補足(任意): 何に困っているか、いつまでに知りたいか など"></textarea>
+              <p class="hint">質問と補足が、担当者のチャンネルに送られます。パスワードやマイナンバーなどは書かないでください。</p>
+              <button type="submit" id="esc-send">担当者へ送る</button>
+              <button type="button" id="esc-cancel" class="plain-btn">やめる</button>
+            </form>
+            <p id="esc-done" class="hint" hidden></p>
+          </div>
           <h3>出典</h3>
           <p id="hl-hint" class="hint" hidden>黄色い部分が、回答の根拠になっている文です(文字の重なりから自動で判定しており、見つからないときは強調されません)。</p>
           <ul id="sources" class="sources"></ul>
@@ -291,6 +302,16 @@
           <div class="row"><button type="submit">追加して採用する</button></div>
         </form>
         <p class="hint">文言は、回答の根拠になった文から自動で選んでいます。内容が変わっても残る、短めの言葉に直しても構いません。コマンドでも <code>python -m app.eval_search --db</code> で同じデータを使えます。定期チェックと悪化の通知は .env の <code>EVAL_RUN_ENABLED</code> などで設定します。</p>
+      </section>
+
+      <section id="tab-escalations" class="panel" hidden>
+        <label class="scope">状態: <select id="esc-status"><option value="open">対応待ち</option><option value="">すべて</option><option value="done">対応済み</option></select></label>
+        <p class="hint">利用者が「担当者に聞く」で転送した質問です。送り先のチャンネルで対応したら「対応済みにする」を押してください。通知が送れなかったものは「送信失敗」と表示されます。</p>
+        <table>
+          <thead><tr><th>日時</th><th>質問者</th><th>質問</th><th>補足</th><th>送信</th><th>状態</th><th></th></tr></thead>
+          <tbody id="esc-list"></tbody>
+        </table>
+        <p id="esc-empty" class="hint" hidden>転送された質問はありません。</p>
       </section>
 
       <section id="tab-audit" class="panel" hidden>

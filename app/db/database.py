@@ -195,6 +195,23 @@ CREATE TABLE IF NOT EXISTS masking_log (
 );
 CREATE INDEX IF NOT EXISTS idx_masking_created ON masking_log(created_at);
 
+-- 担当者への転送。送り先の通知が失敗しても記録は残す(管理者の一覧から見られる)
+CREATE TABLE IF NOT EXISTS escalations (
+    id          INTEGER PRIMARY KEY AUTOINCREMENT,
+    history_id  INTEGER NOT NULL,
+    user_id     INTEGER NOT NULL,
+    username    TEXT NOT NULL DEFAULT '',
+    question    TEXT NOT NULL,
+    note        TEXT NOT NULL DEFAULT '',
+    status      TEXT NOT NULL DEFAULT 'open',   -- open(対応待ち) / done(対応済み)
+    sent        TEXT NOT NULL DEFAULT '',       -- 送れたチャンネル(カンマ区切り)
+    failed      TEXT NOT NULL DEFAULT '',       -- 送れなかったチャンネル
+    created_at  TEXT NOT NULL DEFAULT (datetime('now', 'localtime')),
+    resolved_at TEXT,
+    resolved_by TEXT
+);
+CREATE INDEX IF NOT EXISTS idx_escalations_status ON escalations(status, id);
+
 CREATE TABLE IF NOT EXISTS app_state (
     key   TEXT PRIMARY KEY,
     value TEXT NOT NULL
