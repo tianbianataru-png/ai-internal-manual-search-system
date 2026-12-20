@@ -115,3 +115,7 @@ th, td { text-align: left; padding: 8px; border-bottom: 1px solid #e3e3e3; }
 .hbar .num { text-align: right; }
 
 #mask-output { white-space: pre-wrap; background: #f6f6f6; padding: 8px 10px; border-radius: 4px; }
+
+#sso-btn { display: block; text-align: center; padding: 10px; border-radius: 6px; background: #1a56db; color: #fff; text-decoration: none; font-weight: 600; }
+#sso-btn:hover { background: #1747b8; }
+#sso-or { text-align: center; margin: 10px 0 14px; }

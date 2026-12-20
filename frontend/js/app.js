@@ -1174,7 +1174,7 @@ $("ev-form").addEventListener("submit", async (e) => {
 
 // ---- 操作ログ(管理者のみ) ----
 const AUDIT_LABELS = {
-  login: "ログイン", login_failed: "ログイン失敗", logout: "ログアウト", password_change: "パスワード変更(本人)",
+  login: "ログイン", sso_login: "ログイン(SSO)", login_failed: "ログイン失敗", logout: "ログアウト", password_change: "パスワード変更(本人)",
   user_create: "ユーザー追加", user_email: "メールアドレス設定", password_reset: "パスワードリセット(管理者)", user_delete: "ユーザー削除",
   manual_upload: "マニュアル登録", manual_update: "マニュアル更新", manual_delete: "マニュアル削除", manual_category: "マニュアル分類変更", manual_restore: "マニュアルを前の版に戻す", manual_review_due: "見直し期限の変更", manual_departments: "マニュアルの閲覧部署の変更", user_departments: "ユーザーの所属部署の変更",
   department_create: "部署の追加", department_rename: "部署名の変更", department_delete: "部署の削除", manual_import: "自動取り込み", faq_create: "FAQの追加", faq_update: "FAQの変更", faq_delete: "FAQの削除", faq_enabled: "FAQの有効/無効", faq_suggest_dismiss: "FAQ候補の除外", faq_suggest_restore: "FAQ候補を戻す",
@@ -1662,11 +1662,12 @@ async function loadUsers() {
     tbody.replaceChildren();
     for (const u of list) {
       const tr = el("tr");
-      tr.append(el("td", "", u.username), el("td", "", u.role === "admin" ? "管理者" : "一般"),
+      tr.append(el("td", "", u.sso ? `${u.username}(SSO)` : u.username), el("td", "", u.role === "admin" ? "管理者" : "一般"),
         el("td", "", u.departments.map((d) => d.name).join("、") || "—"), el("td", "", u.email || "—"), el("td", "", u.created_at),
         el("td", u.disabled || u.locked ? "audit-failed" : "", u.disabled ? "停止中" : u.locked ? "ロック中" : "正常"));
       const td = el("td");
       const pw = el("button", "danger plain", "パスワード変更");
+      pw.hidden = !!u.sso; // SSOのユーザーはパスワードを使わない
       pw.addEventListener("click", async () => {
         const p = prompt(`「${u.username}」の新しいパスワード(8文字以上)`);
         if (!p) return;
@@ -1775,11 +1776,43 @@ $("password-form").addEventListener("submit", async (e) => {
   } catch (err) { showMessage(err.message, true); }
 });
 
+// ---- シングルサインオン(SSO) ----
+const SSO_ERRORS = {
+  denied: "ログインが取り消されました。もう一度お試しください。",
+  unregistered: "このアカウントはまだ登録されていません。管理者に登録を依頼してください。",
+  disabled: "このアカウントは停止されています。管理者に連絡してください。",
+  domain: "このメールアドレスのドメインでは利用できません。会社のアカウントでログインしてください。",
+  unverified: "メールアドレスが確認できませんでした。管理者に連絡してください。",
+  noemail: "アカウントからメールアドレスを取得できませんでした。管理者に連絡してください。",
+  failed: "SSOでログインできませんでした。もう一度お試しいただくか、管理者に連絡してください。",
+};
+
+// 戻ってきたときのエラー(?sso_error=種別)を取り出し、アドレスから消す。種別は決まった文だけを表示する。
+function takeSsoError() {
+  const url = new URL(location.href);
+  const kind = url.searchParams.get("sso_error");
+  if (kind === null) return "";
+  url.searchParams.delete("sso_error");
+  history.replaceState(null, "", url.pathname + url.search + url.hash);
+  return SSO_ERRORS[kind] || SSO_ERRORS.failed;
+}
+
+async function setupSsoButton() {
+  try {
+    const cfg = await (await fetch("/api/auth/config")).json();
+    $("sso-box").hidden = !cfg.sso_enabled;
+    $("sso-btn").textContent = cfg.sso_label;
+    $("sso-or").textContent = cfg.password_login ? "または、パスワードでログイン" : "パスワードでのログインは管理者のみです";
+  } catch (_) { /* SSOの案内が出ないだけ。パスワードでのログインは使える */ }
+}
+
 // ---- 起動時: ログイン状態を確認 ----
 (async () => {
+  const ssoMsg = takeSsoError();
+  setupSsoButton();
   try {
     const res = await fetch("/api/auth/me");
     if (res.ok) showApp(await res.json());
-    else showLogin();
+    else showLogin(ssoMsg);
   } catch (_) { showLogin("サーバーに接続できません。"); }
 })();

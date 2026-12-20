@@ -11,6 +11,10 @@
     <form id="login-form" class="panel">
       <h1>AI社内マニュアル検索システム</h1>
       <div id="login-message" class="message error" hidden></div>
+      <div id="sso-box" hidden>
+        <a id="sso-btn" class="button" href="/api/auth/sso/login">会社のアカウントでログイン</a>
+        <p id="sso-or" class="hint">または、パスワードでログイン</p>
+      </div>
       <label>ユーザー名 <input id="login-user" autocomplete="username" required></label>
       <label>パスワード <input id="login-pass" type="password" autocomplete="current-password" required></label>
       <button type="submit" id="login-btn">ログイン</button>

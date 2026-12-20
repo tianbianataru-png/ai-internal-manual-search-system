@@ -60,6 +60,7 @@ def _public(row: sqlite3.Row) -> dict:
         "id": row["id"], "username": row["username"], "role": row["role"], "created_at": row["created_at"],
         "disabled": bool(row["disabled"]), "email": row["email"] or "",
         "locked": bool(row["locked_until"] and row["locked_until"] > time.time()),
+        "sso": bool(row["sso_subject"]),
     }
 
 
@@ -138,11 +139,12 @@ def set_password(user_id: int, password: str) -> None:
     """パスワードを変更し、そのユーザーの既存ログインをすべて無効にする。"""
     _check_password_rule(password or "")
     with get_connection() as conn:
-        cur = conn.execute(
-            "UPDATE users SET password_hash=? WHERE id=?", (hash_password(password), user_id)
-        )
-        if cur.rowcount == 0:
+        row = conn.execute("SELECT sso_subject FROM users WHERE id=?", (user_id,)).fetchone()
+        if row is None:
             raise AuthError("ユーザーが見つかりません。", 404)
+        if row["sso_subject"]:
+            raise AuthError("SSOのユーザーはパスワードを使いません(ログインは会社のアカウントで行います)。")
+        conn.execute("UPDATE users SET password_hash=? WHERE id=?", (hash_password(password), user_id))
         conn.execute("DELETE FROM sessions WHERE user_id=?", (user_id,))
         conn.execute("UPDATE users SET failed_count=0, locked_until=NULL WHERE id=?", (user_id,))  # ロックも解除
 
@@ -193,6 +195,8 @@ def change_own_password(user_id: int, current: str, new: str) -> str:
         row = conn.execute("SELECT * FROM users WHERE id=?", (user_id,)).fetchone()
     if row is None:
         raise AuthError("ユーザーが見つかりません。", 404)
+    if row["sso_subject"]:
+        raise AuthError("SSOのユーザーはパスワードを使いません(ログインは会社のアカウントで行います)。")
     key = row["username"].lower()
     now = time.time()
     recent = [t for t in _failures.get(key, []) if now - t < WINDOW]
@@ -248,6 +252,8 @@ def login(username: str, password: str) -> tuple[str, dict]:
 
     if row["disabled"]:  # パスワードが合っている場合だけ停止を知らせる(ユーザーの存在を推測させないため)
         raise AuthError("このアカウントは停止されています。管理者に連絡してください。", 403)
+    if row["role"] != "admin" and not get_settings().sso_password_login:  # SSOのみの運用(管理者は非常用に入れる)
+        raise AuthError("パスワードでのログインは停止されています。会社のアカウント(SSO)でログインしてください。", 403)
     with get_connection() as conn:
         conn.execute("UPDATE users SET failed_count=0, locked_until=NULL WHERE id=?", (row["id"],))
         token = _new_session(conn, row["id"])

@@ -15,7 +15,10 @@ python-pptx==1.0.2
 
 numpy>=2.0
 
-# Teams連携(Bot Frameworkの署名付きトークンの検証)
+# SSO・外部サービスとの通信
+httpx==0.28.1
+
+# Teams連携・SSO(署名付きトークンの検証)
 PyJWT[crypto]==2.15.1
 
 # Settings
@@ -24,4 +27,3 @@ pydantic-settings==2.16.3
 
 # Test
 pytest==9.2.0
-httpx==0.28.1

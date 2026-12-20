@@ -18,6 +18,13 @@ CREATE TABLE IF NOT EXISTS users (
     email         TEXT                           -- Slackなどのチャットの利用者と結びつけるためのメールアドレス(任意・小文字で保存)
 );
 
+CREATE TABLE IF NOT EXISTS sso_states (
+    state      TEXT PRIMARY KEY,   -- ログイン開始時に作る使い捨ての値(ブラウザのCookieと照合する)
+    nonce      TEXT NOT NULL,
+    verifier   TEXT NOT NULL,      -- PKCEのcode_verifier
+    expires_at INTEGER NOT NULL
+);
+
 CREATE TABLE IF NOT EXISTS sessions (
     token_hash TEXT PRIMARY KEY,  -- トークン本体ではなくハッシュだけを保存する
     user_id    INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
@@ -252,11 +259,13 @@ def init_db() -> None:
             conn.execute("ALTER TABLE audit_log ADD COLUMN hash TEXT")
         cols = [r["name"] for r in conn.execute("PRAGMA table_info(users)")]
         for name, ddl in (("disabled", "INTEGER NOT NULL DEFAULT 0"), ("failed_count", "INTEGER NOT NULL DEFAULT 0"),
-                          ("locked_until", "INTEGER"), ("email", "TEXT")):
+                          ("locked_until", "INTEGER"), ("email", "TEXT"),
+                          ("sso_subject", "TEXT")):  # sso_subject: SSOの利用者の識別子(発行元|sub)
             if name not in cols:
                 conn.execute(f"ALTER TABLE users ADD COLUMN {name} {ddl}")
         # 同じメールアドレスを2人に付けられないようにする(未設定は何人でもよい)
         conn.execute("CREATE UNIQUE INDEX IF NOT EXISTS idx_users_email ON users(email) WHERE email IS NOT NULL")
+        conn.execute("CREATE UNIQUE INDEX IF NOT EXISTS idx_users_sso ON users(sso_subject) WHERE sso_subject IS NOT NULL")
         cols = [r["name"] for r in conn.execute("PRAGMA table_info(manuals)")]
         if "updated_at" not in cols:
             conn.execute("ALTER TABLE manuals ADD COLUMN updated_at TEXT")

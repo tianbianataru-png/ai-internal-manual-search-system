@@ -195,6 +195,29 @@ python -m app.reindex
 - `.env` と `data/` は Git に含めません(秘密情報・個人データのため)。
 - HTTPS で公開する場合は `.env` の `COOKIE_SECURE=true` を設定してください(Dockerでの公開手順は docs/deploy.md)。
 
+## シングルサインオン(SSO)
+会社のアカウント(Google Workspace・Microsoft Entra ID・Okta・Keycloak など、OpenID Connect に対応したもの)でログインできます。認可コードフロー + PKCE で、IDトークンの署名・発行元・宛先・有効期限・nonce をすべて検証します。
+
+1. IdP側で「Webアプリ」のクライアントを作り、**リダイレクトURI**に `https://<このシステムのURL>/api/auth/sso/callback` を登録して、クライアントID・シークレットを控えます。
+2. `.env` に設定して再起動します。`SSO_ISSUER`・`SSO_CLIENT_ID`・`SSO_REDIRECT_URI` がそろうと、ログイン画面にSSOのボタンが出ます。
+
+```
+SSO_ISSUER=https://accounts.google.com                       # Entra ID: https://login.microsoftonline.com/<テナントID>/v2.0
+SSO_CLIENT_ID=...
+SSO_CLIENT_SECRET=...
+SSO_REDIRECT_URI=https://manual.example.co.jp/api/auth/sso/callback
+SSO_ALLOWED_DOMAINS=example.co.jp                            # 許可するメールのドメイン(カンマ区切り)
+SSO_AUTO_CREATE=false
+SSO_PASSWORD_LOGIN=true
+```
+
+- **誰が入れるか**: 既定(`SSO_AUTO_CREATE=false`)では、管理者があらかじめユーザーを作り、「メールアドレス」を設定した人だけが入れます(IdPのメールと一致したら、そのユーザーに結びつきます)。`true` にすると、初めての人を一般ユーザーとして自動登録します(**IdPが自社専用でない場合は `SSO_ALLOWED_DOMAINS` を必ず設定**)。管理者権限は自動では付きません。
+- **メールアドレスの確認**: IdPが「確認済み」としたメールだけを受け付けます。Entra ID は確認済みの印を返さないため、自社専用のテナントの場合だけ `SSO_TRUST_UNVERIFIED_EMAIL=true` にします(`common` などの共用テナントは使わないでください)。
+- **パスワードとの併用**: 既存のパスワードログインはそのまま使えます。`SSO_PASSWORD_LOGIN=false` にすると、一般ユーザーはSSOのみになります(管理者は、IdPの障害に備えてパスワードでも入れます)。SSOのユーザーはパスワードを持ちません(パスワードの変更・リセットは不可)。
+- **退職者の扱い**: ログイン中のセッションはこのシステムが持つため、IdP側で無効にしても最大 `SESSION_HOURS`(既定8時間)は使えます。すぐに止めるには、管理画面でそのユーザーを「停止」してください(ログイン中の端末もすべてログアウトされます)。
+- **ログアウト**: このシステムからのログアウトだけを行います(IdP側はログインしたままです)。
+- ログインの成功は操作ログに「ログイン(SSO)」、失敗は理由つきの「ログイン失敗」で残ります。
+
 ## 機密情報のマスキング
 OpenAI(外部)へ送る文章(質問・資料の文章・会話の履歴・ベクトル化・下書き)から、マイナンバー・カード番号・口座番号・パスワードやAPIキーなどを **伏せ字(例: 【マイナンバー】)にして送ります**。登録した原文・質問履歴・画面に出す出典は変わりません。
 - 管理者の「機密情報」タブで、有効な種類・検出した件数(種類別・送った場面別)を確認し、文章を入力して伏せ字の結果を試せます。検出した値そのものは記録しません(件数だけ)。
@@ -261,6 +284,9 @@ OpenAI(外部)へ送る文章(質問・資料の文章・会話の履歴・ベ�
 
 | メソッド | パス | 内容 |
 |---|---|---|
+| GET | /api/auth/config | ログイン画面の設定(SSOの有無) |
+| GET | /api/auth/sso/login | SSOのログイン開始(IdPへ移動) |
+| GET | /api/auth/sso/callback | SSOのIdPからの戻り先 |
 | POST | /api/auth/login | ログイン |
 | POST | /api/auth/logout | ログアウト |
 | GET | /api/auth/me | ログイン中のユーザー |

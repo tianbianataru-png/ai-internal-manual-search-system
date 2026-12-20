@@ -101,6 +101,24 @@ class Settings(BaseSettings):
     masking_enabled: bool = True
     masking_categories: str = "mynumber,card,bank,secret"
 
+    # シングルサインオン(SSO): OpenID Connect(Google Workspace・Microsoft Entra ID・Okta・Keycloak など)でログインする。
+    # SSO_ISSUER・SSO_CLIENT_ID・SSO_REDIRECT_URI を設定すると有効になる(空なら無効)。IdP側には SSO_REDIRECT_URI をリダイレクトURIとして登録する
+    #   Google: https://accounts.google.com / Microsoft Entra ID: https://login.microsoftonline.com/<テナントID>/v2.0(common などは不可)
+    sso_issuer: str = ""
+    sso_client_id: str = ""
+    sso_client_secret: str = ""
+    sso_redirect_uri: str = ""  # 例: https://manual.example.co.jp/api/auth/sso/callback
+    sso_scopes: str = "openid email profile"
+    sso_button_label: str = "会社のアカウントでログイン"
+    # 許可するメールのドメイン(カンマ区切り。例: example.co.jp)。空なら制限しない(IdPが自社専用でない場合は必ず設定する)
+    sso_allowed_domains: str = ""
+    # true: 初めてログインした人を一般ユーザーとして自動登録する。false: 管理者が先に登録した人(メールアドレスが一致)だけ入れる
+    sso_auto_create: bool = False
+    # false: 一般ユーザーはパスワードでログインできない(SSOのみ)。管理者は、IdPの障害時に備えてパスワードでも入れる
+    sso_password_login: bool = True
+    # IdPが email_verified を返さない場合(Entra IDなど)も、メールアドレスを本人のものとして扱う。自社専用のテナントの場合だけ true にする
+    sso_trust_unverified_email: bool = False
+
     # ログイン
     session_hours: int = 8
     cookie_secure: bool = False  # HTTPSで公開するときは true にする

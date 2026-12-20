@@ -15,6 +15,7 @@ class UserOut(BaseModel):
     created_at: str
     disabled: bool = False  # 管理者が停止中
     locked: bool = False  # ログイン失敗でロック中
+    sso: bool = False  # SSO(会社のアカウント)に結びついている
     email: str = ""  # チャット(Slack)の利用者と結びつけるメールアドレス。未設定なら空
     departments: list[DepartmentRef] = Field(default_factory=list)  # 所属部署
 

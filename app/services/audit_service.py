@@ -14,7 +14,7 @@ logger = logging.getLogger(__name__)
 
 # 記録する操作の種類
 ACTIONS = (
-    "login", "login_failed", "logout", "password_change",
+    "login", "login_failed", "sso_login", "logout", "password_change",
     "user_create", "password_reset", "user_delete", "account_locked", "user_unlock", "user_disable", "user_enable", "user_email", "backup", "backup_auto", "backup_verify",
     "manual_upload", "manual_update", "manual_delete", "manual_category", "manual_restore",
     "manual_review_due", "manual_departments", "user_departments", "department_create", "department_rename", "department_delete",
