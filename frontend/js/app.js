@@ -129,7 +129,7 @@ document.querySelectorAll(".tab").forEach((btn) => {
     if (btn.dataset.tab === "imports") loadImports();
     if (btn.dataset.tab === "faqs") loadFaqs();
     if (btn.dataset.tab === "feedback") loadFeedback();
-    if (btn.dataset.tab === "dashboard") loadDashboard();
+    if (btn.dataset.tab === "dashboard") { loadDashboard(); loadWeeklyReport(); }
     if (btn.dataset.tab === "evals") loadEvals();
     if (btn.dataset.tab === "audit") loadAudit(true);
     if (btn.dataset.tab === "escalations") loadEscalations();
@@ -903,6 +903,33 @@ async function loadDashboard() {
 }
 $("dash-days").addEventListener("change", loadDashboard);
 
+// 週次レポート(Slack / Teams)の設定状況と、今すぐ送るボタン。
+async function loadWeeklyReport() {
+  try {
+    const s = await api("/api/dashboard/weekly-report");
+    const can = s.channels.length > 0;
+    $("wr-send").hidden = !can;
+    $("wr-status").textContent = !can
+      ? "週次レポート: 通知先が未設定です(.env に Slack / Teams のWebhook URLを設定してください)。"
+      : s.enabled
+        ? `週次レポート: ${s.channels.join("・")}に${s.schedule}に送信(最後に送った日時: ${s.last_sent || "まだ送っていません"})`
+        : `週次レポート: 自動送信は無効です(.env の WEEKLY_REPORT_ENABLED=true で有効)。最後に送った日時: ${s.last_sent || "まだ送っていません"}`;
+  } catch (err) { $("wr-status").textContent = ""; }
+}
+$("wr-send").addEventListener("click", async () => {
+  const btn = $("wr-send");
+  btn.disabled = true;
+  clearMessage();
+  try {
+    const r = await api("/api/dashboard/weekly-report/send", { method: "POST" });
+    const failed = Object.entries(r.failed).map(([c, why]) => `${c}: ${why}`);
+    if (failed.length) showMessage(`送信できなかった通知先があります(${failed.join(" / ")})。${r.sent.length ? `送れたのは ${r.sent.join("・")} です。` : ""}`, true);
+    else showMessage(`${r.sent.join("・")} に送信しました。`);
+    loadWeeklyReport();
+  } catch (err) { showMessage(err.message, true); }
+  finally { btn.disabled = false; }
+});
+
 async function loadFeedback() {
   try {
     await loadCost();
@@ -1214,7 +1241,7 @@ const AUDIT_LABELS = {
   manual_review_done: "マニュアルの見直し完了", manual_draft: "マニュアルの下書きを作成", unanswered_resolve: "回答できなかった質問を対応済みに", unanswered_restore: "回答できなかった質問を一覧に戻す",
   eval_case_add: "評価データの追加", eval_case_approve: "評価データの採用", eval_case_reject: "評価データの不採用", eval_case_delete: "評価データの削除", eval_run: "検索精度のチェック", eval_baseline: "検索精度の基準値の更新",
   escalate: "担当者へ質問を転送", escalate_resolve: "転送した質問を対応済みに",
-  ask: "質問", manual_view: "マニュアルを開く・ダウンロード", manual_version_download: "古い版のダウンロード", manual_diff: "版の差分を見る",
+  ask: "質問", manual_view: "マニュアルを開く・ダウンロード", manual_version_download: "古い版のダウンロード", manual_diff: "版の差分を見る", weekly_report: "週次レポートの送信",
   account_locked: "アカウントのロック(失敗の連続)", user_unlock: "ロック解除(管理者)", user_disable: "ユーザー停止", user_enable: "ユーザー再開", backup: "バックアップの作成", backup_auto: "自動バックアップ", backup_verify: "バックアップの検査",
 };
 const AUDIT_PAGE = 100;

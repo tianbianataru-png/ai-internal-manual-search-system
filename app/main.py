@@ -26,7 +26,7 @@ from app.api.teams import router as teams_router
 from app.api.users import router as users_router
 from app.config import get_settings
 from app.db.database import init_db
-from app.services import backup_auto_service, eval_run_service, import_service, review_notify_service
+from app.services import backup_auto_service, eval_run_service, import_service, review_notify_service, weekly_report_service
 
 
 @asynccontextmanager
@@ -36,7 +36,9 @@ async def lifespan(app: FastAPI):
     review_notify_service.start_background()  # 通知先があれば、見直し期限の通知を始める
     backup_auto_service.start_background()  # BACKUP_AUTO_ENABLED=true なら、毎日のバックアップを始める
     eval_run_service.start_background()  # EVAL_RUN_ENABLED=true なら、検索精度の定期チェックを始める
+    weekly_report_service.start_background()  # WEEKLY_REPORT_ENABLED=true なら、週次レポートを始める
     yield
+    weekly_report_service.stop_background()
     backup_auto_service.stop_background()
     eval_run_service.stop_background()
     import_service.stop_background()

@@ -70,6 +70,11 @@ class Settings(BaseSettings):
     review_notify_teams_webhook_url: str = ""
     review_notify_interval_days: int = 7  # 通知する間隔(日)。該当するマニュアルがなければ送らない
 
+    # 週次レポート: 直近7日の利用状況の要約を、見直し期限の通知と同じSlack/Teamsに毎週送る(0=月曜…6=日曜)
+    weekly_report_enabled: bool = False
+    weekly_report_weekday: int = 0
+    weekly_report_hour: int = 9
+
     # 担当者への転送: 質問の転送先のWebhook URL(https://…)。空なら、上の REVIEW_NOTIFY_* の送り先を使う(両方空なら転送は無効)
     escalate_slack_webhook_url: str = ""
     escalate_teams_webhook_url: str = ""
