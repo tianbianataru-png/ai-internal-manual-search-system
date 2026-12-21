@@ -580,11 +580,44 @@ async function showVersions(m) {
         });
         td.append(back);
       }
+      // 1つ前の版との差分を見る(いちばん古い版には前の版がない)
+      const idx = list.indexOf(v);
+      const prev = list[idx + 1];
+      if (prev) {
+        const diffBtn = el("button", "plain", "前の版との差分");
+        diffBtn.addEventListener("click", () => showDiff(m, prev.version, v.version));
+        td.append(" ", diffBtn);
+      }
       tr.append(td);
       tbody.append(tr);
     }
+    $("diff-view").hidden = true;
     $("version-panel").hidden = false;
     $("version-panel").scrollIntoView({ behavior: "smooth", block: "nearest" });
+  } catch (err) { showMessage(err.message, true); }
+}
+
+// 2つの版の差分を表示する(追加は緑・削除は赤。行の中の変わった部分は濃く表示)。
+async function showDiff(m, fromV, toV) {
+  try {
+    clearMessage();
+    const d = await api(`/api/manuals/${m.id}/diff?from_version=${fromV}&to_version=${toV}`);
+    $("diff-title").textContent = `版${fromV} → 版${toV} の差分`;
+    $("diff-summary").textContent = d.changed ? `追加 ${d.added} 件・削除 ${d.removed} 件` : "内容に違いはありません(ファイルだけが差し替えられています)。";
+    const box = $("diff-rows");
+    box.replaceChildren();
+    for (const r of d.rows) {
+      if (r.kind === "skip") { box.append(el("div", "d-skip", `… 変更なし ${r.count} 件 …`)); continue; }
+      const row = el("div", `d-row d-${r.kind}`);
+      for (const seg of r.segments) {
+        if (seg.changed && (r.kind === "add" || r.kind === "del")) row.append(el("mark", "", seg.text));
+        else row.append(document.createTextNode(seg.text));
+      }
+      if (r.page) row.append(el("span", "d-page", `p.${r.page}`));
+      box.append(row);
+    }
+    $("diff-view").hidden = false;
+    $("diff-view").scrollIntoView({ behavior: "smooth", block: "nearest" });
   } catch (err) { showMessage(err.message, true); }
 }
 
@@ -1181,7 +1214,7 @@ const AUDIT_LABELS = {
   manual_review_done: "マニュアルの見直し完了", manual_draft: "マニュアルの下書きを作成", unanswered_resolve: "回答できなかった質問を対応済みに", unanswered_restore: "回答できなかった質問を一覧に戻す",
   eval_case_add: "評価データの追加", eval_case_approve: "評価データの採用", eval_case_reject: "評価データの不採用", eval_case_delete: "評価データの削除", eval_run: "検索精度のチェック", eval_baseline: "検索精度の基準値の更新",
   escalate: "担当者へ質問を転送", escalate_resolve: "転送した質問を対応済みに",
-  ask: "質問", manual_view: "マニュアルを開く・ダウンロード", manual_version_download: "古い版のダウンロード",
+  ask: "質問", manual_view: "マニュアルを開く・ダウンロード", manual_version_download: "古い版のダウンロード", manual_diff: "版の差分を見る",
   account_locked: "アカウントのロック(失敗の連続)", user_unlock: "ロック解除(管理者)", user_disable: "ユーザー停止", user_enable: "ユーザー再開", backup: "バックアップの作成", backup_auto: "自動バックアップ", backup_verify: "バックアップの検査",
 };
 const AUDIT_PAGE = 100;

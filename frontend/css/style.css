@@ -119,3 +119,16 @@ th, td { text-align: left; padding: 8px; border-bottom: 1px solid #e3e3e3; }
 #sso-btn { display: block; text-align: center; padding: 10px; border-radius: 6px; background: #1a56db; color: #fff; text-decoration: none; font-weight: 600; }
 #sso-btn:hover { background: #1747b8; }
 #sso-or { text-align: center; margin: 10px 0 14px; }
+
+/* 版の差分表示 */
+.diff { border: 1px solid #ddd; border-radius: 4px; font-size: 14px; line-height: 1.6; max-height: 480px; overflow: auto; }
+.diff .d-row { padding: 2px 8px 2px 28px; position: relative; white-space: pre-wrap; border-left: 4px solid transparent; }
+.diff .d-row::before { position: absolute; left: 8px; color: #888; }
+.diff .d-add { background: #e9f7ec; border-left-color: #2e9e4f; }
+.diff .d-add::before { content: "+"; color: #2e9e4f; }
+.diff .d-del { background: #fdecec; border-left-color: #d23c3c; }
+.diff .d-del::before { content: "−"; color: #d23c3c; }
+.diff .d-add mark { background: #b7e8c4; }
+.diff .d-del mark { background: #f6bcbc; }
+.diff .d-skip { color: #888; background: #f6f6f6; text-align: center; font-size: 12px; padding: 2px 8px; }
+.diff .d-page { color: #888; font-size: 12px; margin-left: 6px; }

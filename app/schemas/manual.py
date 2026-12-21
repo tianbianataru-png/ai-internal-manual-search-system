@@ -56,3 +56,28 @@ class VersionOut(BaseModel):
     file_size: int
     uploaded_at: str  # その版が登録された日時
     username: str = ""  # 登録した管理者
+
+
+class DiffSegment(BaseModel):
+    text: str
+    changed: bool
+
+
+class DiffRow(BaseModel):
+    kind: str  # same / add / del / skip
+    text: str = ""
+    page: int | None = None
+    segments: list[DiffSegment] = []
+    count: int = 0  # skip のとき、省略した行数
+
+
+class DiffOut(BaseModel):
+    manual_id: int
+    from_version: int
+    to_version: int
+    from_filename: str
+    to_filename: str
+    added: int
+    removed: int
+    changed: bool
+    rows: list[DiffRow]

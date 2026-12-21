@@ -5,8 +5,8 @@ from fastapi.responses import FileResponse
 from app.api.deps import get_current_user, require_admin
 from app.config import get_settings
 from app.schemas.department import DepartmentIdsIn
-from app.schemas.manual import CategoryIn, ManualOut, ReviewAlertsOut, ReviewDoneIn, ReviewDoneOut, ReviewDueIn, VersionOut
-from app.services import audit_service, department_service, manual_service, review_notify_service
+from app.schemas.manual import CategoryIn, DiffOut, ManualOut, ReviewAlertsOut, ReviewDoneIn, ReviewDoneOut, ReviewDueIn, VersionOut
+from app.services import audit_service, department_service, manual_service, review_notify_service, diff_service
 from app.services.department_service import DepartmentError
 from app.services.manual_service import ManualError
 
@@ -64,6 +64,19 @@ def list_versions(manual_id: int, admin: dict = Depends(require_admin)):
         return manual_service.list_versions(manual_id)
     except ManualError as e:
         raise _http(e)
+
+
+@router.get("/{manual_id}/diff", response_model=DiffOut)
+async def diff_versions(manual_id: int, from_version: int, to_version: int, request: Request,
+                        admin: dict = Depends(require_admin)):
+    """2つの版の差分(追加・削除された文)。管理者のみ。現在の版も指定できる。"""
+    try:
+        result = await run_in_threadpool(diff_service.diff_versions, manual_id, from_version, to_version)
+    except ManualError as e:
+        raise _http(e)
+    audit_service.record("manual_diff", request, user=admin,
+                         detail=f"{result['to_filename']}(版{from_version}→版{to_version})")
+    return result
 
 
 @router.get("/{manual_id}/versions/{version}/file")
