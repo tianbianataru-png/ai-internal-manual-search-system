@@ -5,8 +5,8 @@ from fastapi.responses import FileResponse
 from app.api.deps import get_current_user, require_admin
 from app.config import get_settings
 from app.schemas.department import DepartmentIdsIn
-from app.schemas.manual import CategoryIn, DiffOut, ManualOut, ReviewAlertsOut, ReviewDoneIn, ReviewDoneOut, ReviewDueIn, VersionOut
-from app.services import audit_service, department_service, manual_service, review_notify_service, diff_service
+from app.schemas.manual import CategoryIn, RequiresApprovalIn, DiffOut, ManualOut, ReviewAlertsOut, ReviewDoneIn, ReviewDoneOut, ReviewDueIn, VersionOut
+from app.services import audit_service, department_service, manual_service, review_notify_service, diff_service, approval_service
 from app.services.department_service import DepartmentError
 from app.services.manual_service import ManualError
 
@@ -109,6 +109,16 @@ def change_category(manual_id: int, body: CategoryIn, request: Request, admin: d
     except ManualError as e:
         raise _http(e)
     audit_service.record("manual_category", request, user=admin, detail=f"{name} → {category or '未分類'}")
+
+
+@router.put("/{manual_id}/requires-approval", status_code=204)
+def change_requires_approval(manual_id: int, body: RequiresApprovalIn, request: Request, admin: dict = Depends(require_admin)):
+    """「要承認」の設定。オンにすると、このマニュアルを出典にした回答は、管理者が承認するまで質問した人に見せない。"""
+    try:
+        name, value = approval_service.set_requires_approval(manual_id, body.requires_approval)
+    except approval_service.ApprovalError as e:
+        raise HTTPException(status_code=e.status_code, detail=str(e))
+    audit_service.record("manual_requires_approval", request, user=admin, detail=f"{name} → {'要承認' if value else '承認不要'}")
 
 
 @router.put("/{manual_id}/departments", status_code=204)

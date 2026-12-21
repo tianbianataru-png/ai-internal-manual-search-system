@@ -2,6 +2,7 @@
 import json
 
 from app.db.database import get_connection
+from app.services import approval_service
 
 
 class HistoryError(Exception):
@@ -35,7 +36,7 @@ def list_history(user_id: int, limit: int = 50, offset: int = 0,
     keyword = (keyword or "").strip()
     if keyword:
         esc = keyword.replace("!", "!!").replace("%", "!%").replace("_", "!_")  # LIKEのワイルドカードを文字として扱う
-        where.append("(question LIKE ? ESCAPE '!' OR answer LIKE ? ESCAPE '!')")
+        where.append(f"(question LIKE ? ESCAPE '!' OR (answer LIKE ? ESCAPE '!' AND {approval_service.VISIBLE_SQL}))")
         params += [f"%{esc}%", f"%{esc}%"]
     if rating:
         if rating == "none":
@@ -47,39 +48,43 @@ def list_history(user_id: int, limit: int = 50, offset: int = 0,
             raise HistoryError("評価の指定が正しくありません。", 400)
     with get_connection() as conn:
         rows = conn.execute(
-            "SELECT id, question, answer, sources, rating, created_at FROM chat_history "
+            "SELECT id, question, answer, sources, rating, created_at, approval_status, approval_comment FROM chat_history "
             f"WHERE {' AND '.join(where)} ORDER BY id DESC LIMIT ? OFFSET ?",
             (*params, limit, offset),
         ).fetchall()
-    return [
-        {
+    out = []
+    for r in rows:
+        answer, sources = approval_service.mask(r["approval_status"], r["approval_comment"], r["answer"], _load_sources(r["sources"]))
+        out.append({
             "id": r["id"],
             "question": r["question"],
-            "answer": r["answer"],
-            "source_count": len(_load_sources(r["sources"])),
+            "answer": answer,
+            "source_count": len(sources),
             "rating": _rating_name(r["rating"]),
             "created_at": r["created_at"],
-        }
-        for r in rows
-    ]
+            "approval_status": r["approval_status"],
+        })
+    return out
 
 
 def get_history(history_id: int, user_id: int) -> dict:
     with get_connection() as conn:
         row = conn.execute(
-            "SELECT id, question, answer, sources, rating, created_at FROM chat_history "
+            "SELECT id, question, answer, sources, rating, created_at, approval_status, approval_comment FROM chat_history "
             "WHERE id = ? AND user_id = ?",
             (history_id, user_id),
         ).fetchone()
     if row is None:
         raise HistoryError("履歴が見つかりません。", 404)
+    answer, sources = approval_service.mask(row["approval_status"], row["approval_comment"], row["answer"], _load_sources(row["sources"]))
     return {
         "id": row["id"],
         "question": row["question"],
-        "answer": row["answer"],
-        "sources": _load_sources(row["sources"]),
+        "answer": answer,
+        "sources": sources,
         "rating": _rating_name(row["rating"]),
         "created_at": row["created_at"],
+        "approval_status": row["approval_status"],
     }
 
 
@@ -97,6 +102,9 @@ def set_rating(history_id: int, user_id: int, rating: str | None) -> None:
     if rating is not None and rating not in RATINGS:
         raise HistoryError("評価が正しくありません。")
     with get_connection() as conn:
+        held = conn.execute("SELECT approval_status FROM chat_history WHERE id = ? AND user_id = ?", (history_id, user_id)).fetchone()
+        if held and held["approval_status"] in ("pending", "rejected"):
+            raise HistoryError("担当者の確認が済んでいない回答は、評価できません。", 409)
         cur = conn.execute(
             "UPDATE chat_history SET rating = ? WHERE id = ? AND user_id = ?",
             (RATINGS.get(rating), history_id, user_id),

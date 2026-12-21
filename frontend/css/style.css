@@ -120,6 +120,12 @@ th, td { text-align: left; padding: 8px; border-bottom: 1px solid #e3e3e3; }
 #sso-btn:hover { background: #1747b8; }
 #sso-or { text-align: center; margin: 10px 0 14px; }
 
+/* 回答の承認 */
+.badge-count { display: inline-block; min-width: 18px; margin-left: 6px; padding: 0 6px; border-radius: 9px; background: #d23c3c; color: #fff; font-size: 12px; line-height: 18px; text-align: center; }
+.apr-item { border: 1px solid #ddd; border-radius: 6px; padding: 10px 12px; margin-bottom: 10px; list-style: none; }
+.apr-item .apr-answer { white-space: pre-wrap; background: #f7f7f7; border-radius: 4px; padding: 8px; margin: 6px 0; }
+.apr-item textarea { width: 100%; box-sizing: border-box; }
+.badge.pending, .badge.rejected { background: #fff3d6; color: #8a5a00; }
 /* 版の差分表示 */
 .diff { border: 1px solid #ddd; border-radius: 4px; font-size: 14px; line-height: 1.6; max-height: 480px; overflow: auto; }
 .diff .d-row { padding: 2px 8px 2px 28px; position: relative; white-space: pre-wrap; border-left: 4px solid transparent; }

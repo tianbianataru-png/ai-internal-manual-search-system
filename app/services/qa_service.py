@@ -7,7 +7,7 @@ from openai import OpenAI
 from app.config import get_settings
 from app.db import vector_store
 from app.db.database import get_connection
-from app.services import audit_service, department_service, faq_service, highlight_service, manual_service, masking_service, query_expansion, rerank_service, search_service, usage_service
+from app.services import approval_service, audit_service, department_service, faq_service, highlight_service, manual_service, masking_service, query_expansion, rerank_service, search_service, usage_service
 from app.services.embedding import EmbeddingError, embed_query, embed_texts
 
 TOP_K = 5
@@ -49,7 +49,7 @@ def load_conversation(previous_ids: list[int] | None, user_id: int) -> list[dict
     marks = ",".join("?" * len(ids))
     with get_connection() as conn:
         rows = conn.execute(
-            f"SELECT id, question, answer FROM chat_history WHERE user_id = ? AND id IN ({marks})",
+            f"SELECT id, question, answer FROM chat_history WHERE user_id = ? AND id IN ({marks}) AND {approval_service.VISIBLE_SQL}",
             [user_id, *ids],
         ).fetchall()
     by_id = {r["id"]: {"question": r["question"], "answer": r["answer"]} for r in rows}
@@ -232,12 +232,18 @@ def _finish(question: str, user_id: int, answer: str, hits: list[dict], loose: l
         related = _related_sources(hits or loose or [])
     else:
         sources = _cited_sources(answer, hits)
+    held = bool(sources) and approval_service.sources_require(sources)  # 要承認のマニュアルが出典 → 確認が済むまで見せない
     with get_connection() as conn:
         history_id = conn.execute(
-            "INSERT INTO chat_history(user_id, question, answer, sources, channel) VALUES (?,?,?,?,?)",
-            (user_id, question, answer, json.dumps(sources, ensure_ascii=False), channel),
+            "INSERT INTO chat_history(user_id, question, answer, sources, channel, approval_status) VALUES (?,?,?,?,?,?)",
+            (user_id, question, answer, json.dumps(sources, ensure_ascii=False), channel, "pending" if held else None),
         ).lastrowid
+        username = (conn.execute("SELECT username FROM users WHERE id=?", (user_id,)).fetchone() or {"username": ""})["username"] if held else ""
     audit_service.record_ask(user_id, question, sources, channel)
+    if held:
+        approval_service.notify_new(history_id, question, username)
+        return {"id": history_id, "question": question, "answer": approval_service.PENDING_MESSAGE, "sources": [],
+                "related": [], "stale": [], "pending": True}
     return {"id": history_id, "question": question, "answer": answer, "sources": sources, "related": related,
             "stale": manual_service.stale_warnings(sources)}
 
@@ -278,9 +284,11 @@ def ask_stream(question: str, user_id: int, manual_id: int | None = None, catego
         yield "done", _finish(question, user_id, NOT_FOUND, hits, loose, channel)
         return
     parts = []
+    hold_back = approval_service.hits_require(hits)  # 要承認のマニュアルが絡むときは、途中の文章も見せない(承認待ちになるかもしれないため)
     for piece in _generate_answer_stream(question, hits, history=history):
         parts.append(piece)
-        yield "delta", piece
+        if not hold_back:
+            yield "delta", piece
     yield "done", _finish(question, user_id, "".join(parts).strip(), hits, loose, channel)
 
 

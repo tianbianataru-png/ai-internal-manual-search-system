@@ -133,6 +133,7 @@ document.querySelectorAll(".tab").forEach((btn) => {
     if (btn.dataset.tab === "evals") loadEvals();
     if (btn.dataset.tab === "audit") loadAudit(true);
     if (btn.dataset.tab === "escalations") loadEscalations();
+    if (btn.dataset.tab === "approvals") loadApprovals();
     if (btn.dataset.tab === "masking") loadMasking();
     if (btn.dataset.tab === "backup") loadAutoBackups();
   });
@@ -190,6 +191,7 @@ function showApp(user) {
   $("question").value = "";
   resetConversation();
   loadReviewAlerts();
+  loadApprovalBadge();
 }
 
 // 見直し期限が切れている・近いマニュアルを、管理者にだけ知らせる。
@@ -388,6 +390,55 @@ async function loadEscalations() {
 }
 $("esc-status").addEventListener("change", loadEscalations);
 
+// 回答の承認(管理者): 「要承認」のマニュアルを出典にした回答を確認して、承認・却下する。
+async function loadApprovalBadge() {
+  if (!isAdmin()) return;
+  try {
+    const n = (await api("/api/approvals/count")).pending;
+    const b = $("approval-badge");
+    b.textContent = String(n);
+    b.hidden = !n;
+  } catch (_) { /* 件数が出せなくても画面は使える */ }
+}
+async function loadApprovals() {
+  try {
+    const rows = await api(`/api/approvals?status=${$("apr-status").value}`);
+    const ul = $("apr-list");
+    ul.replaceChildren();
+    $("apr-empty").hidden = rows.length > 0;
+    for (const r of rows) {
+      const li = el("li", "apr-item");
+      li.append(el("div", "meta", `${r.created_at}・${r.username}・${r.channel}`), el("b", "", r.question), el("div", "apr-answer", r.answer));
+      if (r.sources.length) li.append(el("div", "meta", `出典: ${r.sources.map((s) => s.manual_name + (s.page ? ` p.${s.page}` : "")).join("、")}`));
+      if (r.status === "pending") {
+        const note = el("textarea");
+        note.rows = 2;
+        note.maxLength = 500;
+        note.placeholder = "コメント(却下のときは必須。質問した人に表示されます)";
+        const ok = el("button", "", "承認する"), ng = el("button", "danger", "却下する");
+        ok.type = ng.type = "button";
+        const decide = async (kind) => {
+          try {
+            await api(`/api/approvals/${r.id}/${kind}`, {
+              method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ comment: note.value }),
+            });
+            showMessage(kind === "approve" ? "承認しました。" : "却下しました。");
+            loadApprovals();
+          } catch (err) { showMessage(err.message, true); }
+        };
+        ok.addEventListener("click", () => decide("approve"));
+        ng.addEventListener("click", () => decide("reject"));
+        li.append(note, ok, " ", ng);
+      } else {
+        li.append(el("div", "meta", `${r.status === "approved" ? "承認" : "却下"}: ${r.reviewed_by} ${r.reviewed_at}${r.comment ? `・コメント: ${r.comment}` : ""}`));
+      }
+      ul.append(li);
+    }
+    loadApprovalBadge();
+  } catch (err) { showMessage(err.message, true); }
+}
+$("apr-status").addEventListener("change", loadApprovals);
+
 const MAX_TURNS = 3;
 let conversation = [];
 function renderConversation() {
@@ -452,8 +503,8 @@ $("ask-form").addEventListener("submit", async (e) => {
         const related = data.related || [];
         $("related-box").hidden = !related.length;
         renderSources($("related"), related);
-        renderRating($("ask-rating"), data.id, null);
-        showEscalate(data.id);
+        if (data.pending) { $("ask-escalate").hidden = true; }
+        else { renderRating($("ask-rating"), data.id, null); showEscalate(data.id); }
         conversation = [...conversation, data.id].slice(-MAX_TURNS);
         renderConversation();
         $("question").value = ""; // 続けて質問しやすいように空にする
@@ -489,7 +540,7 @@ async function loadManuals() {
     $("manual-empty").textContent = all.length && !list.length ? "条件に合うマニュアルはありません。" : "登録されたマニュアルはありません。";
     for (const m of list) {
       const tr = el("tr");
-      tr.append(el("td", "", m.filename), el("td", "", m.category || "未分類"),
+      tr.append(el("td", "", m.requires_approval ? `${m.filename}【要承認】` : m.filename), el("td", "", m.category || "未分類"),
         el("td", m.departments.length ? "" : "hint", m.departments.length ? m.departments.map((d) => d.name).join("、") : "全員"),
         el("td", "", m.file_type), el("td", "", formatSize(m.file_size)));
       const st = el("td", m.status === "error" ? "status-error" : "",
@@ -528,6 +579,20 @@ async function loadManuals() {
             loadManuals();
           }));
         td.append(dep, " ");
+        const apr = el("button", "danger plain", m.requires_approval ? "承認不要にする" : "要承認にする");
+        apr.addEventListener("click", async () => {
+          const next = !m.requires_approval;
+          if (!confirm(next
+            ? `「${m.filename}」を「要承認」にします。このマニュアルを出典にした回答は、管理者が承認するまで質問した人に表示されなくなります。よろしいですか?`
+            : `「${m.filename}」を承認不要に戻しますか?`)) return;
+          try {
+            await api(`/api/manuals/${m.id}/requires-approval`, {
+              method: "PUT", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ requires_approval: next }),
+            });
+            loadManuals();
+          } catch (err) { showMessage(err.message, true); }
+        });
+        td.append(apr, " ");
         const cat = el("button", "danger plain", "分類");
         cat.addEventListener("click", () => changeCategory(m));
         td.append(cat, " ");
@@ -708,6 +773,8 @@ async function loadHistory() {
       const q = el("button", "link h-q", h.question);
       q.addEventListener("click", () => showHistory(h.id));
       const meta = el("div", "meta", `${h.created_at}・出典${h.source_count}件`);
+      if (h.approval_status === "pending") meta.append(el("span", "badge pending", "担当者が確認中"));
+      if (h.approval_status === "rejected") meta.append(el("span", "badge rejected", "公開されませんでした"));
       if (h.rating) meta.append(el("span", `badge ${h.rating}`, h.rating === "good" ? "役に立った" : "役に立たなかった"));
       main.append(q, meta);
       const del = el("button", "danger", "削除");
@@ -737,7 +804,8 @@ async function showHistory(id) {
     $("detail-question").textContent = d.question;
     $("detail-answer").textContent = d.answer;
     renderSources($("detail-sources"), d.sources);
-    renderRating($("detail-rating"), d.id, d.rating, loadHistoryKeepDetail);
+    if (d.approval_status === "pending" || d.approval_status === "rejected") $("detail-rating").replaceChildren();
+    else renderRating($("detail-rating"), d.id, d.rating, loadHistoryKeepDetail);
     $("history-detail").hidden = false;
     $("history-detail").scrollIntoView({ behavior: "smooth" });
   } catch (err) { showMessage(err.message, true); }
@@ -1241,7 +1309,7 @@ const AUDIT_LABELS = {
   manual_review_done: "マニュアルの見直し完了", manual_draft: "マニュアルの下書きを作成", unanswered_resolve: "回答できなかった質問を対応済みに", unanswered_restore: "回答できなかった質問を一覧に戻す",
   eval_case_add: "評価データの追加", eval_case_approve: "評価データの採用", eval_case_reject: "評価データの不採用", eval_case_delete: "評価データの削除", eval_run: "検索精度のチェック", eval_baseline: "検索精度の基準値の更新",
   escalate: "担当者へ質問を転送", escalate_resolve: "転送した質問を対応済みに",
-  ask: "質問", manual_view: "マニュアルを開く・ダウンロード", manual_version_download: "古い版のダウンロード", manual_diff: "版の差分を見る", weekly_report: "週次レポートの送信",
+  ask: "質問", manual_view: "マニュアルを開く・ダウンロード", manual_version_download: "古い版のダウンロード", manual_diff: "版の差分を見る", manual_requires_approval: "要承認の設定の変更", answer_approve: "回答を承認", answer_reject: "回答を却下", weekly_report: "週次レポートの送信",
   account_locked: "アカウントのロック(失敗の連続)", user_unlock: "ロック解除(管理者)", user_disable: "ユーザー停止", user_enable: "ユーザー再開", backup: "バックアップの作成", backup_auto: "自動バックアップ", backup_verify: "バックアップの検査",
 };
 const AUDIT_PAGE = 100;

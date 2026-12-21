@@ -218,7 +218,8 @@ def suggestions(min_count: int = 2, limit: int = 20) -> list[dict]:
             existing.update(_norm(v) for v in json.loads(r["variants"]))
         rows = conn.execute(
             "SELECT id, question, answer, sources, rating, user_id, created_at FROM chat_history"
-            " WHERE answer != ? AND sources != '[]' ORDER BY id DESC LIMIT 5000", (NOT_FOUND,)).fetchall()
+            " WHERE answer != ? AND sources != '[]' AND (approval_status IS NULL OR approval_status = 'approved')"
+            " ORDER BY id DESC LIMIT 5000", (NOT_FOUND,)).fetchall()
     groups: dict[str, dict] = {}
     for r in rows:  # 新しい順
         try:

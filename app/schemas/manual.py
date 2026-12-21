@@ -16,7 +16,12 @@ class ManualOut(BaseModel):
     category: str = ""  # 分類(空なら未分類)
     version: int = 1  # 現在の版の番号(差し替えるたびに増える)
     review_due: str | None = None  # 見直し期限(YYYY-MM-DD。未設定ならなし)
+    requires_approval: bool = False  # 要承認: このマニュアルを出典にした回答は、管理者の承認が済むまで質問した人に見せない
     departments: list[DepartmentRef] = Field(default_factory=list)  # 閲覧できる部署(空なら全員)
+
+
+class RequiresApprovalIn(BaseModel):
+    requires_approval: bool
 
 
 class CategoryIn(BaseModel):

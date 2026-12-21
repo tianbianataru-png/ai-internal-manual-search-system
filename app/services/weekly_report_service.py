@@ -10,7 +10,7 @@ from datetime import datetime, timedelta
 
 from app.config import get_settings
 from app.db.database import get_connection
-from app.services import audit_service, dashboard_service, escalation_service, review_notify_service, slack_service
+from app.services import approval_service, audit_service, dashboard_service, escalation_service, review_notify_service, slack_service
 
 log = logging.getLogger(__name__)
 
@@ -82,6 +82,9 @@ def build() -> tuple[str, list[str]]:
     m = d["manuals"]
     lines.append(f"マニュアル {m['total']}件 / 見直し期限切れ {m['overdue']}件・30日以内に期限 {m['soon']}件"
                  f" / 直近30日、出典にされていない {m['unused30']}件")
+    pending = approval_service.pending_count()
+    if pending:
+        lines.append(f"承認待ちの回答 {pending}件")
     open_esc = len(escalation_service.list_all("open"))
     if open_esc:
         lines.append(f"担当者への転送で未対応 {open_esc}件")

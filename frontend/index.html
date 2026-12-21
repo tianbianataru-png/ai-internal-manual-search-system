@@ -38,6 +38,7 @@
         <button class="tab admin-only" data-tab="imports" hidden>自動取り込み</button>
         <button class="tab admin-only" data-tab="feedback" hidden>回答の評価</button>
         <button class="tab admin-only" data-tab="evals" hidden>検索精度</button>
+        <button class="tab admin-only" data-tab="approvals" hidden>回答の承認<span id="approval-badge" class="badge-count" hidden></span></button>
         <button class="tab admin-only" data-tab="escalations" hidden>担当者への転送</button>
         <button class="tab admin-only" data-tab="audit" hidden>操作ログ</button>
         <button class="tab admin-only" data-tab="masking" hidden>機密情報</button>
@@ -312,6 +313,13 @@
           <div class="row"><button type="submit">追加して採用する</button></div>
         </form>
         <p class="hint">文言は、回答の根拠になった文から自動で選んでいます。内容が変わっても残る、短めの言葉に直しても構いません。コマンドでも <code>python -m app.eval_search --db</code> で同じデータを使えます。定期チェックと悪化の通知は .env の <code>EVAL_RUN_ENABLED</code> などで設定します。</p>
+      </section>
+
+      <section id="tab-approvals" class="panel" hidden>
+        <label class="scope">状態: <select id="apr-status"><option value="pending">承認待ち</option><option value="all">すべて</option><option value="approved">承認済み</option><option value="rejected">却下</option></select></label>
+        <p class="hint">「マニュアル」タブで「要承認」にしたマニュアルを出典にした回答です。質問した人には、承認されるまで「確認中」としか表示されません。却下するときは、質問した人に伝えるコメントが必要です(回答の本文は表示されません)。</p>
+        <ul id="apr-list" class="history"></ul>
+        <p id="apr-empty" class="hint" hidden>該当する回答はありません。</p>
       </section>
 
       <section id="tab-escalations" class="panel" hidden>

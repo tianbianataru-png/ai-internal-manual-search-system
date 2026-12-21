@@ -44,7 +44,8 @@ CREATE TABLE IF NOT EXISTS manuals (
     created_at  TEXT NOT NULL DEFAULT (datetime('now', 'localtime')),
     updated_at  TEXT,                                 -- 差し替えた日時(未更新ならNULL)
     category    TEXT NOT NULL DEFAULT '',             -- 分類(例: 経理・人事)。空なら未分類
-    review_due  TEXT                                  -- 見直し期限(YYYY-MM-DD)。未設定ならNULL
+    review_due  TEXT,                                 -- 見直し期限(YYYY-MM-DD)。未設定ならNULL
+    requires_approval INTEGER NOT NULL DEFAULT 0      -- 1=このマニュアルを出典にした回答は、管理者の承認が済むまで見せない
 );
 CREATE INDEX IF NOT EXISTS idx_manuals_user ON manuals(user_id);
 
@@ -154,6 +155,10 @@ CREATE TABLE IF NOT EXISTS chat_history (
     sources    TEXT NOT NULL DEFAULT '[]',  -- 出典情報(JSON文字列)
     rating     INTEGER,                     -- 回答の評価: 1=役に立った / -1=役に立たなかった / NULL=未評価
     channel    TEXT NOT NULL DEFAULT 'web', -- 質問の経路: web / slack / teams
+    approval_status  TEXT,                  -- NULL=承認不要 / pending=承認待ち / approved / rejected
+    approval_comment TEXT,                  -- 承認・却下のときの管理者のコメント
+    approval_by      TEXT,
+    approval_at      TEXT,
     created_at TEXT NOT NULL DEFAULT (datetime('now', 'localtime'))
 );
 CREATE INDEX IF NOT EXISTS idx_chat_user ON chat_history(user_id, created_at);
@@ -275,3 +280,9 @@ def init_db() -> None:
             conn.execute("ALTER TABLE manuals ADD COLUMN review_due TEXT")
         if "version" not in cols:
             conn.execute("ALTER TABLE manuals ADD COLUMN version INTEGER NOT NULL DEFAULT 1")
+        if "requires_approval" not in cols:  # 1なら、このマニュアルを出典にした回答は管理者の承認が済むまで見せない
+            conn.execute("ALTER TABLE manuals ADD COLUMN requires_approval INTEGER NOT NULL DEFAULT 0")
+        cols = [r["name"] for r in conn.execute("PRAGMA table_info(chat_history)")]
+        for name, ddl in (("approval_status", "TEXT"), ("approval_comment", "TEXT"), ("approval_by", "TEXT"), ("approval_at", "TEXT")):
+            if name not in cols:  # approval_status: NULL(承認不要)/ pending / approved / rejected
+                conn.execute(f"ALTER TABLE chat_history ADD COLUMN {name} {ddl}")

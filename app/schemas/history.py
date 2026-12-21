@@ -14,6 +14,7 @@ class HistorySummary(BaseModel):
     source_count: int
     rating: Literal["good", "bad"] | None = None
     created_at: str
+    approval_status: Literal["pending", "approved", "rejected"] | None = None  # 承認が必要だった回答の状態(不要ならなし)
 
 
 class HistoryDetail(BaseModel):
@@ -23,6 +24,7 @@ class HistoryDetail(BaseModel):
     sources: list[SourceOut]
     rating: Literal["good", "bad"] | None = None
     created_at: str
+    approval_status: Literal["pending", "approved", "rejected"] | None = None
 
 
 class RatingIn(BaseModel):

@@ -30,4 +30,5 @@ class AskOut(BaseModel):
     sources: list[SourceOut]
     related: list[SourceOut] = Field(default_factory=list)  # 「資料にない」ときの、参考になりそうな近い資料
     stale: list[StaleOut] = Field(default_factory=list)  # 回答の出典のうち、見直し期限を過ぎているマニュアル(内容が古い可能性)
+    pending: bool = False  # 管理者の承認待ち(answer は案内文だけ。承認されると質問履歴に本来の回答が表示される)
     from_faq: bool = False  # 管理者が登録したFAQの回答(AIの回答ではない)
