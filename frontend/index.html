@@ -39,6 +39,7 @@
         <button class="tab admin-only" data-tab="feedback" hidden>回答の評価</button>
         <button class="tab admin-only" data-tab="evals" hidden>検索精度</button>
         <button class="tab admin-only" data-tab="approvals" hidden>回答の承認<span id="approval-badge" class="badge-count" hidden></span></button>
+        <button class="tab admin-only" data-tab="conflicts" hidden>矛盾・重複<span id="conflict-badge" class="badge-count" hidden></span></button>
         <button class="tab admin-only" data-tab="escalations" hidden>担当者への転送</button>
         <button class="tab admin-only" data-tab="audit" hidden>操作ログ</button>
         <button class="tab admin-only" data-tab="masking" hidden>機密情報</button>
@@ -320,6 +321,17 @@
         <p class="hint">「マニュアル」タブで「要承認」にしたマニュアルを出典にした回答です。質問した人には、承認されるまで「確認中」としか表示されません。却下するときは、質問した人に伝えるコメントが必要です(回答の本文は表示されません)。</p>
         <ul id="apr-list" class="history"></ul>
         <p id="apr-empty" class="hint" hidden>該当する回答はありません。</p>
+      </section>
+
+      <section id="tab-conflicts" class="panel" hidden>
+        <p class="hint">登録済みのマニュアルを比べて、<b>重複</b>(別のマニュアルにほぼ同じ内容がある)と<b>矛盾</b>(同じ事柄について、別のマニュアルが食い違うことを書いている)を探します。重複はベクトルの比較だけなので無料です。矛盾は、内容が近い箇所の組をAIに判定させるため料金がかかります(1回の検査でAIに見せる組の数には上限があります。判定済みの組は、文章が変わるまで再判定しません)。AIの判定は間違うことがあるので、原文を見て確認してください。</p>
+        <p><button id="cf-scan" type="button">今すぐ検査する</button> <span id="cf-last" class="hint"></span></p>
+        <p id="cf-result" class="hint" hidden></p>
+        <label class="scope">状態: <select id="cf-status"><option value="open">未対応</option><option value="dismissed">問題なしにした</option><option value="resolved">解消した</option><option value="all">すべて</option></select></label>
+        <label class="scope">種類: <select id="cf-kind"><option value="">すべて</option><option value="conflict">矛盾</option><option value="duplicate">重複</option></select></label>
+        <ul id="cf-list" class="history"></ul>
+        <p id="cf-empty" class="hint" hidden>該当する項目はありません。</p>
+        <p class="hint">マニュアルを直したら(「更新」で差し替える)、もう一度検査してください。直った項目は自動で「解消した」になります。意図した重複・矛盾でない指摘は「問題なしにする」で消せます(重なっている箇所が変わると、未対応に戻ります)。</p>
       </section>
 
       <section id="tab-escalations" class="panel" hidden>

@@ -33,6 +33,7 @@ POINT_LABELS = {
     "expansion": "質問の言い換え",
     "rerank": "検索結果の並べ替え",
     "draft": "マニュアルの下書き",
+    "conflict": "マニュアルの矛盾の判定",
 }
 
 _D = "0-9０-９"

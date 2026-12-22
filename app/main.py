@@ -12,6 +12,7 @@ from app.api.ask import router as ask_router
 from app.api.audit import router as audit_router
 from app.api.auth import router as auth_router
 from app.api.backup import router as backup_router
+from app.api.conflicts import router as conflicts_router
 from app.api.dashboard import router as dashboard_router
 from app.api.departments import router as departments_router
 from app.api.escalations import router as escalations_router
@@ -56,6 +57,7 @@ app.include_router(imports_router)
 app.include_router(faqs_router)
 app.include_router(manuals_router)
 app.include_router(approvals_router)
+app.include_router(conflicts_router)
 app.include_router(ask_router)
 app.include_router(history_router)
 app.include_router(feedback_router)

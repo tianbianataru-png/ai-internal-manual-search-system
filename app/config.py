@@ -100,6 +100,13 @@ class Settings(BaseSettings):
     backup_keep_daily: int = 7
     backup_keep_monthly: int = 6
 
+    # マニュアル間の重複・矛盾の検出: 管理者が「矛盾・重複」タブで検査したときだけ動く。重複はベクトルの比較だけ(無料)。
+    # 矛盾は「似ているが同一ではない」箇所の組をAIに判定させるので、料金がかかる(1回の検査でAIに見せる組は conflict_max_judge まで。判定済みの組は再判定しない)
+    conflict_dup_similarity: float = 0.95   # この類似度以上は「重複」
+    conflict_min_similarity: float = 0.80   # この類似度以上〜重複未満は「矛盾の候補」としてAIに見せる
+    conflict_max_judge: int = 40
+    conflict_model: str = ""  # 空なら chat_model を使う
+
     # 機密情報のマスキング: OpenAIへ送る文章から、次の種類を伏せ字にする(原文・画面の出典は変えない)
     # 種類: mynumber(マイナンバー) card(カード番号) bank(口座番号) secret(パスワード・APIキー等) email(メール) phone(電話番号)
     # マニュアルには連絡先が載るので、email・phone は初期設定では伏せない

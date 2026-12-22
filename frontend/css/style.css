@@ -138,3 +138,15 @@ th, td { text-align: left; padding: 8px; border-bottom: 1px solid #e3e3e3; }
 .diff .d-del mark { background: #f6bcbc; }
 .diff .d-skip { color: #888; background: #f6f6f6; text-align: center; font-size: 12px; padding: 2px 8px; }
 .diff .d-page { color: #888; font-size: 12px; margin-left: 6px; }
+
+/* 矛盾・重複の検出 */
+.history .cf-item { display: block; border: 1px solid #ddd; border-radius: 6px; padding: 10px 12px; margin-bottom: 10px; list-style: none; }
+.cf-item .cf-reason { background: #fdecec; border-radius: 4px; padding: 6px 8px; margin: 6px 0; }
+.cf-item .cf-pair { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; margin: 6px 0; }
+.cf-item .cf-text { white-space: pre-wrap; background: #f7f7f7; border-radius: 4px; padding: 8px; font-size: 13px; }
+.cf-item textarea { width: 100%; box-sizing: border-box; }
+.badge.conflict { background: #fdecec; color: #a12626; }
+.badge.duplicate { background: #fff3d6; color: #8a5a00; }
+@media (max-width: 700px) { .cf-item .cf-pair { grid-template-columns: 1fr; } }
+
+.cf-item button { margin-top: 6px; }

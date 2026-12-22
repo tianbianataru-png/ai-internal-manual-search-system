@@ -224,6 +224,29 @@ CREATE TABLE IF NOT EXISTS escalations (
 );
 CREATE INDEX IF NOT EXISTS idx_escalations_status ON escalations(status, id);
 
+-- マニュアル間の重複・矛盾の検査結果。kind=duplicate は「マニュアルの組」ごとに1件、conflict は「文章の組」ごとに1件。
+-- status: open(未対応) / dismissed(問題なしにした) / resolved(次の検査で見つからなくなった) / clear(AIが問題なしと判定済み。画面には出さず、再判定を避けるために覚える)
+CREATE TABLE IF NOT EXISTS manual_conflicts (
+    id          INTEGER PRIMARY KEY AUTOINCREMENT,
+    kind        TEXT NOT NULL,
+    manual_a    INTEGER NOT NULL REFERENCES manuals(id) ON DELETE CASCADE,
+    manual_b    INTEGER NOT NULL REFERENCES manuals(id) ON DELETE CASCADE,
+    pair_key    TEXT NOT NULL UNIQUE,
+    fingerprint TEXT NOT NULL DEFAULT '',     -- 重なっている箇所の指紋(変わったら、問題なしにした項目も未対応に戻す)
+    similarity  REAL NOT NULL DEFAULT 0,
+    matches     INTEGER NOT NULL DEFAULT 1,   -- 重複: 重なっている文章の数
+    overlap     REAL NOT NULL DEFAULT 0,      -- 重複: 小さいほうのマニュアルの何割が重なっているか
+    samples     TEXT NOT NULL DEFAULT '[]',   -- 該当する文章の抜粋(JSON)
+    reason      TEXT NOT NULL DEFAULT '',     -- 矛盾: AIが示した食い違いの内容
+    status      TEXT NOT NULL DEFAULT 'open',
+    comment     TEXT NOT NULL DEFAULT '',
+    decided_by  TEXT,
+    decided_at  TEXT,
+    created_at  TEXT NOT NULL DEFAULT (datetime('now', 'localtime')),
+    updated_at  TEXT
+);
+CREATE INDEX IF NOT EXISTS idx_conflicts_status ON manual_conflicts(status, kind);
+
 CREATE TABLE IF NOT EXISTS app_state (
     key   TEXT PRIMARY KEY,
     value TEXT NOT NULL

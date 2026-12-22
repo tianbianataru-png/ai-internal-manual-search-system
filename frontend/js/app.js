@@ -134,6 +134,7 @@ document.querySelectorAll(".tab").forEach((btn) => {
     if (btn.dataset.tab === "audit") loadAudit(true);
     if (btn.dataset.tab === "escalations") loadEscalations();
     if (btn.dataset.tab === "approvals") loadApprovals();
+    if (btn.dataset.tab === "conflicts") loadConflicts();
     if (btn.dataset.tab === "masking") loadMasking();
     if (btn.dataset.tab === "backup") loadAutoBackups();
   });
@@ -192,6 +193,7 @@ function showApp(user) {
   resetConversation();
   loadReviewAlerts();
   loadApprovalBadge();
+  loadConflictBadge();
 }
 
 // 見直し期限が切れている・近いマニュアルを、管理者にだけ知らせる。
@@ -438,6 +440,95 @@ async function loadApprovals() {
   } catch (err) { showMessage(err.message, true); }
 }
 $("apr-status").addEventListener("change", loadApprovals);
+
+// マニュアル間の矛盾・重複(管理者): 検査して、未対応の項目を確認する。
+async function loadConflictBadge() {
+  if (!isAdmin()) return;
+  try {
+    const c = await api("/api/conflicts/count");
+    const b = $("conflict-badge");
+    b.textContent = String(c.open);
+    b.hidden = !c.open;
+    $("cf-last").textContent = c.last_scan ? `最後の検査: ${c.last_scan}` : "まだ検査していません。";
+  } catch (_) { /* 件数が出せなくても画面は使える */ }
+}
+function cfPair(s, nameA, nameB) {
+  const wrap = el("div", "cf-pair");
+  const side = (name, text, page) => {
+    const d = el("div");
+    d.append(el("div", "meta", `${name}${page ? ` p.${page}` : ""}`), el("div", "cf-text", text));
+    return d;
+  };
+  wrap.append(side(nameA, s.a, s.page_a), side(nameB, s.b, s.page_b));
+  return wrap;
+}
+async function loadConflicts() {
+  try {
+    const rows = await api(`/api/conflicts?status=${$("cf-status").value}&kind=${$("cf-kind").value}`);
+    const ul = $("cf-list");
+    ul.replaceChildren();
+    $("cf-empty").hidden = rows.length > 0;
+    for (const r of rows) {
+      const li = el("li", "cf-item");
+      const isConflict = r.kind === "conflict";
+      const head = el("div");
+      head.append(el("span", `badge ${r.kind}`, isConflict ? "矛盾" : "重複"), " ", el("b", "", `${r.manual_a.name} ⇔ ${r.manual_b.name}`));
+      li.append(head);
+      if (isConflict) {
+        li.append(el("div", "cf-reason", `AIの指摘: ${r.reason}`));
+      } else {
+        li.append(el("div", "meta", `重なっている文章 ${r.matches} か所(小さいほうのマニュアルの約 ${Math.round(r.overlap * 100)}%)`));
+      }
+      for (const s of r.samples) li.append(cfPair(s, r.manual_a.name, r.manual_b.name));
+      if (r.status === "open") {
+        const note = el("textarea");
+        note.rows = 1;
+        note.maxLength = 500;
+        note.placeholder = "メモ(任意。問題なしにする理由など)";
+        const ok = el("button", "danger plain", "問題なしにする");
+        ok.type = "button";
+        ok.addEventListener("click", async () => {
+          try {
+            await api(`/api/conflicts/${r.id}/dismiss`, {
+              method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ comment: note.value }),
+            });
+            loadConflicts();
+          } catch (err) { showMessage(err.message, true); }
+        });
+        li.append(note, ok);
+      } else {
+        const label = r.status === "dismissed" ? `問題なし: ${r.decided_by} ${r.decided_at}${r.comment ? `・メモ: ${r.comment}` : ""}` : `解消: ${r.decided_at}(次の検査で見つからなくなりました)`;
+        li.append(el("div", "meta", label));
+        if (r.status === "dismissed") {
+          const re = el("button", "plain", "未対応に戻す");
+          re.type = "button";
+          re.addEventListener("click", async () => {
+            try { await api(`/api/conflicts/${r.id}/reopen`, { method: "POST" }); loadConflicts(); }
+            catch (err) { showMessage(err.message, true); }
+          });
+          li.append(re);
+        }
+      }
+      ul.append(li);
+    }
+    loadConflictBadge();
+  } catch (err) { showMessage(err.message, true); }
+}
+$("cf-status").addEventListener("change", loadConflicts);
+$("cf-kind").addEventListener("change", loadConflicts);
+$("cf-scan").addEventListener("click", async () => {
+  const btn = $("cf-scan");
+  btn.disabled = true;
+  btn.textContent = "検査中…(数十秒かかることがあります)";
+  try {
+    const r = await api("/api/conflicts/scan", { method: "POST" });
+    const box = $("cf-result");
+    box.hidden = false;
+    box.textContent = `${r.manuals}件のマニュアル(${r.chunks}か所の文章)を検査しました。重複 ${r.duplicates}件・矛盾の新規 ${r.new_conflicts}件(AIで判定した組: ${r.judged}、未判定: ${r.unjudged}、解消: ${r.resolved})。${r.note || ""}`;
+    loadConflicts();
+  } catch (err) { showMessage(err.message, true); }
+  finally { btn.disabled = false; btn.textContent = "今すぐ検査する"; }
+});
 
 const MAX_TURNS = 3;
 let conversation = [];
@@ -1310,6 +1401,7 @@ const AUDIT_LABELS = {
   eval_case_add: "評価データの追加", eval_case_approve: "評価データの採用", eval_case_reject: "評価データの不採用", eval_case_delete: "評価データの削除", eval_run: "検索精度のチェック", eval_baseline: "検索精度の基準値の更新",
   escalate: "担当者へ質問を転送", escalate_resolve: "転送した質問を対応済みに",
   ask: "質問", manual_view: "マニュアルを開く・ダウンロード", manual_version_download: "古い版のダウンロード", manual_diff: "版の差分を見る", manual_requires_approval: "要承認の設定の変更", answer_approve: "回答を承認", answer_reject: "回答を却下", weekly_report: "週次レポートの送信",
+  conflict_scan: "マニュアルの矛盾・重複の検査", conflict_dismiss: "矛盾・重複を問題なしに", conflict_reopen: "矛盾・重複を未対応に戻す",
   account_locked: "アカウントのロック(失敗の連続)", user_unlock: "ロック解除(管理者)", user_disable: "ユーザー停止", user_enable: "ユーザー再開", backup: "バックアップの作成", backup_auto: "自動バックアップ", backup_verify: "バックアップの検査",
 };
 const AUDIT_PAGE = 100;
