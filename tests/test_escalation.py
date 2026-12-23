@@ -102,3 +102,58 @@ def test_admin_list_and_resolve(env, monkeypatch):
     assert admin.get("/api/escalations?status=bad").status_code == 422
     actions = [a["action"] for a in admin.get("/api/audit").json()] if admin.get("/api/audit").status_code == 200 else []
     assert not actions or "escalate_resolve" in actions
+
+
+def _escalated(monkeypatch):
+    monkeypatch.setattr(get_settings(), "escalate_slack_webhook_url", SLACK)
+    taro = make_client("taro", "user")
+    hid = _hist(taro)
+    taro.post("/api/escalations", json={"history_id": hid, "note": "お願いします"})
+    admin = make_client("admin", "admin")
+    return taro, admin, hid, admin.get("/api/escalations").json()[0]["id"]
+
+
+def test_answer_reaches_asker(env, monkeypatch):
+    taro, admin, hid, eid = _escalated(monkeypatch)
+    item = taro.get("/api/history").json()[0]
+    assert item["escalation_status"] == "open" and item["escalation_unread"] is False
+
+    assert taro.put(f"/api/escalations/{eid}/answer", json={"answer": "x"}).status_code == 403
+    assert admin.put(f"/api/escalations/{eid}/answer", json={"answer": "  "}).status_code == 400
+    assert admin.put(f"/api/escalations/{eid}/answer", json={"answer": "a" * 2001}).status_code == 422
+    assert admin.put("/api/escalations/999/answer", json={"answer": "x"}).status_code == 404
+    r = admin.put(f"/api/escalations/{eid}/answer", json={"answer": "経理に申請書を出してください。"})
+    assert r.status_code == 200 and r.json()["status"] == "done" and r.json()["answered_by"] == "admin"
+
+    assert taro.get("/api/escalations/unread").json() == {"count": 1}
+    assert admin.get("/api/escalations/unread").json() == {"count": 0}
+    item = taro.get("/api/history").json()[0]
+    assert item["escalation_status"] == "answered" and item["escalation_unread"] is True
+
+    detail = taro.get(f"/api/history/{hid}").json()
+    assert detail["escalations"][0]["answer"] == "経理に申請書を出してください。"
+    assert "answered_by" not in detail["escalations"][0]
+    assert taro.get("/api/escalations/unread").json() == {"count": 0}
+    assert admin.get("/api/escalations").json()[0]["seen_at"]
+
+    # 書き直すと、もう一度未読になる
+    admin.put(f"/api/escalations/{eid}/answer", json={"answer": "訂正します。"})
+    assert taro.get("/api/escalations/unread").json() == {"count": 1}
+    assert "escalate_answer" in [a["action"] for a in admin.get("/api/audit").json()]
+
+
+def test_answer_after_history_deleted(env, monkeypatch):
+    taro, admin, hid, eid = _escalated(monkeypatch)
+    assert admin.get("/api/escalations").json()[0]["deliverable"] is True
+    taro.delete(f"/api/history/{hid}")
+    assert admin.get("/api/escalations").json()[0]["deliverable"] is False
+    assert admin.put(f"/api/escalations/{eid}/answer", json={"answer": "x"}).status_code == 409
+
+
+def test_old_table_gets_answer_columns(env):
+    with database.get_connection() as c:
+        for name in ("answer", "answered_at", "answered_by", "seen_at"):
+            c.execute(f"ALTER TABLE escalations DROP COLUMN {name}")
+    database.init_db()
+    with database.get_connection() as c:
+        assert {"answer", "answered_at", "answered_by", "seen_at"} <= {r["name"] for r in c.execute("PRAGMA table_info(escalations)")}

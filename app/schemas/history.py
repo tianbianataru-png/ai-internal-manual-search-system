@@ -15,6 +15,8 @@ class HistorySummary(BaseModel):
     rating: Literal["good", "bad"] | None = None
     created_at: str
     approval_status: Literal["pending", "approved", "rejected"] | None = None  # 承認が必要だった回答の状態(不要ならなし)
+    escalation_status: Literal["open", "answered", "done"] | None = None  # 担当者への転送の状態(していなければなし)
+    escalation_unread: bool = False  # まだ開いていない担当者の回答がある
 
 
 class HistoryDetail(BaseModel):
@@ -25,6 +27,19 @@ class HistoryDetail(BaseModel):
     rating: Literal["good", "bad"] | None = None
     created_at: str
     approval_status: Literal["pending", "approved", "rejected"] | None = None
+
+
+    escalations: list["HistoryEscalation"] = []
+
+
+class HistoryEscalation(BaseModel):
+    """担当者への転送1件と、その回答。"""
+
+    status: Literal["open", "done"]
+    note: str
+    answer: str  # 空なら回答なし
+    answered_at: str | None = None
+    created_at: str
 
 
 class RatingIn(BaseModel):

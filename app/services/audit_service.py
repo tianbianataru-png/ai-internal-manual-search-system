@@ -22,7 +22,7 @@ ACTIONS = (
     "faq_suggest_dismiss", "faq_suggest_restore",
     "manual_review_done", "unanswered_resolve", "unanswered_restore", "review_notify",
     "eval_case_approve", "eval_case_reject", "eval_case_delete", "eval_case_add", "eval_run", "eval_baseline",
-    "manual_draft", "escalate", "escalate_resolve", "conflict_scan", "conflict_dismiss", "conflict_reopen",
+    "manual_draft", "escalate", "escalate_resolve", "escalate_answer", "conflict_scan", "conflict_dismiss", "conflict_reopen",
     # 閲覧の記録(誰が何を聞き、どの資料を開いたか)
     "ask", "manual_view", "manual_version_download",
 )

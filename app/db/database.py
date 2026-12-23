@@ -220,7 +220,11 @@ CREATE TABLE IF NOT EXISTS escalations (
     failed      TEXT NOT NULL DEFAULT '',       -- 送れなかったチャンネル
     created_at  TEXT NOT NULL DEFAULT (datetime('now', 'localtime')),
     resolved_at TEXT,
-    resolved_by TEXT
+    resolved_by TEXT,
+    answer      TEXT NOT NULL DEFAULT '',       -- 担当者が質問者に返した回答(なしで対応済みにしたときは空)
+    answered_at TEXT,
+    answered_by TEXT,
+    seen_at     TEXT                            -- 質問者が回答を開いた日時(NULLなら未読)
 );
 CREATE INDEX IF NOT EXISTS idx_escalations_status ON escalations(status, id);
 
@@ -305,6 +309,10 @@ def init_db() -> None:
             conn.execute("ALTER TABLE manuals ADD COLUMN version INTEGER NOT NULL DEFAULT 1")
         if "requires_approval" not in cols:  # 1なら、このマニュアルを出典にした回答は管理者の承認が済むまで見せない
             conn.execute("ALTER TABLE manuals ADD COLUMN requires_approval INTEGER NOT NULL DEFAULT 0")
+        cols = [r["name"] for r in conn.execute("PRAGMA table_info(escalations)")]
+        for name, ddl in (("answer", "TEXT NOT NULL DEFAULT ''"), ("answered_at", "TEXT"), ("answered_by", "TEXT"), ("seen_at", "TEXT")):
+            if name not in cols:
+                conn.execute(f"ALTER TABLE escalations ADD COLUMN {name} {ddl}")
         cols = [r["name"] for r in conn.execute("PRAGMA table_info(chat_history)")]
         for name, ddl in (("approval_status", "TEXT"), ("approval_comment", "TEXT"), ("approval_by", "TEXT"), ("approval_at", "TEXT")):
             if name not in cols:  # approval_status: NULL(承認不要)/ pending / approved / rejected

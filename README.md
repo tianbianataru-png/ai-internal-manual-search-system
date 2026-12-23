@@ -243,6 +243,16 @@ WEEKLY_REPORT_HOUR=9
 - 承認待ち・却下の回答は、評価・会話の続き・FAQ候補には使われません。FAQの回答と「資料にない」の回答は対象外です。
 - Slack/Teamsでは、承認後の回答を自動では送りません(質問履歴で確認してもらうか、管理者が伝えてください)。
 
+## 担当者への転送と回答
+
+回答の下の「担当者に聞く」で、質問を担当者のSlack/Teamsに送れます(送り先は `ESCALATE_SLACK_WEBHOOK_URL` / `ESCALATE_TEAMS_WEBHOOK_URL`。空なら `REVIEW_NOTIFY_*`)。
+
+- 管理者は「担当者への転送」タブで「回答する」を押して、回答(2000文字以内)を返します。質問者の「質問履歴」に表示され、開くまではタブに未読の件数が出ます。書き直すと、もう一度未読になります。
+- 返した回答は「FAQにする」で定型回答にできます。
+- 電話などで直接返事をした場合は「回答せずに対応済み」を使います。
+- 質問者が履歴を削除した場合は、画面では回答を届けられません。
+- 回答が届いたことは、Slack / Teams / メールでは通知しません(画面の未読の表示だけです)。
+
 ## マニュアル間の矛盾・重複の検出
 
 「矛盾・重複」タブの「今すぐ検査する」で、登録済みの全マニュアルを比べます(管理者のみ)。
@@ -324,6 +334,8 @@ OpenAI(外部)へ送る文章(質問・資料の文章・会話の履歴・ベ�
 回答の承認: `GET /api/approvals?status=pending|approved|rejected|all`・`GET /api/approvals/count`・`POST /api/approvals/{履歴ID}/approve|reject`(body: `{"comment": "…"}`)・`PUT /api/manuals/{id}/requires-approval`。管理者のみ
 
 週次レポート: `GET /api/dashboard/weekly-report`(設定状況)・`POST /api/dashboard/weekly-report/send`(今すぐ送る)。管理者のみ
+
+担当者への転送: `POST /api/escalations`(自分の質問を転送)・`GET /api/escalations/unread`(未読の回答の件数)は全ユーザー。`GET /api/escalations`・`PUT /api/escalations/{id}/answer`(body: `{"answer": "…"}`)・`POST /api/escalations/{id}/resolve` は管理者のみ
 
 版の差分: `GET /api/manuals/{id}/diff?from_version=1&to_version=2`(管理者のみ。現在の版も指定可。OCRは使わず、元ファイルを読み直して比べる)
 自動生成のAPI仕様は http://127.0.0.1:8011/docs で確認できます。
@@ -433,4 +445,5 @@ OpenAI(外部)へ送る文章(質問・資料の文章・会話の履歴・ベ�
 - [x] Teams連携(Teamsのボットに質問すると、登録マニュアルだけを根拠に回答する)
 - [x] 回答の承認フロー(「要承認」のマニュアルを出典にした回答は、管理者が承認するまで質問者に見せない。却下はコメント必須)
 - [x] 週次レポートの自動送信(直近7日の利用状況・回答できなかった質問・見直し期限・料金をSlack/Teamsへ要約して毎週送る)
+- [x] 担当者の回答を質問者に返す(管理者が書いた回答を質問履歴に表示し、未読の件数を出す。回答はFAQにできる)
 - [x] 更新差分の表示(版の履歴の「前の版との差分」で、追加・削除された文と行内の変更箇所を表示。管理者のみ)

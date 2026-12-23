@@ -2,7 +2,7 @@
 import json
 
 from app.db.database import get_connection
-from app.services import approval_service
+from app.services import approval_service, escalation_service
 
 
 class HistoryError(Exception):
@@ -52,6 +52,7 @@ def list_history(user_id: int, limit: int = 50, offset: int = 0,
             f"WHERE {' AND '.join(where)} ORDER BY id DESC LIMIT ? OFFSET ?",
             (*params, limit, offset),
         ).fetchall()
+    escalations = escalation_service.states(user_id)
     out = []
     for r in rows:
         answer, sources = approval_service.mask(r["approval_status"], r["approval_comment"], r["answer"], _load_sources(r["sources"]))
@@ -63,6 +64,8 @@ def list_history(user_id: int, limit: int = 50, offset: int = 0,
             "rating": _rating_name(r["rating"]),
             "created_at": r["created_at"],
             "approval_status": r["approval_status"],
+            "escalation_status": escalations.get(r["id"], {}).get("status"),
+            "escalation_unread": escalations.get(r["id"], {}).get("unread", False),
         })
     return out
 
@@ -85,6 +88,7 @@ def get_history(history_id: int, user_id: int) -> dict:
         "rating": _rating_name(row["rating"]),
         "created_at": row["created_at"],
         "approval_status": row["approval_status"],
+        "escalations": escalation_service.for_history(history_id, user_id),
     }
 
 

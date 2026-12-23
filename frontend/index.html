@@ -30,7 +30,7 @@
       <nav>
         <button class="tab active" data-tab="ask">質問する</button>
         <button class="tab" data-tab="manuals">マニュアル</button>
-        <button class="tab" data-tab="history">質問履歴</button>
+        <button class="tab" data-tab="history">質問履歴<span id="answer-badge" class="badge-count" hidden></span></button>
         <button class="tab admin-only" data-tab="dashboard" hidden>ダッシュボード</button>
         <button class="tab admin-only" data-tab="users" hidden>ユーザー管理</button>
         <button class="tab admin-only" data-tab="departments" hidden>部署</button>
@@ -154,6 +154,7 @@
           <h3>回答</h3>
           <div id="detail-answer" class="answer"></div>
           <div id="detail-rating" class="rating"></div>
+          <div id="detail-escalations" hidden></div>
           <h3>出典</h3>
           <ul id="detail-sources" class="sources"></ul>
         </div>
@@ -336,9 +337,9 @@
 
       <section id="tab-escalations" class="panel" hidden>
         <label class="scope">状態: <select id="esc-status"><option value="open">対応待ち</option><option value="">すべて</option><option value="done">対応済み</option></select></label>
-        <p class="hint">利用者が「担当者に聞く」で転送した質問です。送り先のチャンネルで対応したら「対応済みにする」を押してください。通知が送れなかったものは「送信失敗」と表示されます。</p>
+        <p class="hint">利用者が「担当者に聞く」で転送した質問です。「回答する」で書いた内容は、質問者の「質問履歴」に表示されます(書いた回答は「FAQにする」で定型回答にもできます)。直接返事をした場合は「回答せずに対応済み」を押してください。通知が送れなかったものは「送信失敗」と表示されます。</p>
         <table>
-          <thead><tr><th>日時</th><th>質問者</th><th>質問</th><th>補足</th><th>送信</th><th>状態</th><th></th></tr></thead>
+          <thead><tr><th>日時</th><th>質問者</th><th>質問</th><th>補足</th><th>送信</th><th>状態</th><th>回答</th><th></th></tr></thead>
           <tbody id="esc-list"></tbody>
         </table>
         <p id="esc-empty" class="hint" hidden>転送された質問はありません。</p>

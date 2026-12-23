@@ -125,6 +125,10 @@ th, td { text-align: left; padding: 8px; border-bottom: 1px solid #e3e3e3; }
 .apr-item { border: 1px solid #ddd; border-radius: 6px; padding: 10px 12px; margin-bottom: 10px; list-style: none; }
 .apr-item .apr-answer { white-space: pre-wrap; background: #f7f7f7; border-radius: 4px; padding: 8px; margin: 6px 0; }
 .apr-item textarea { width: 100%; box-sizing: border-box; }
+.badge.answered { background: #e7f0fd; color: #1a4f9c; }
+.esc-answer { min-width: 220px; }
+.esc-answer textarea { width: 100%; }
+.esc-text { white-space: pre-wrap; }
 .badge.pending, .badge.rejected { background: #fff3d6; color: #8a5a00; }
 /* 版の差分表示 */
 .diff { border: 1px solid #ddd; border-radius: 4px; font-size: 14px; line-height: 1.6; max-height: 480px; overflow: auto; }

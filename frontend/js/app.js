@@ -120,6 +120,7 @@ document.querySelectorAll(".tab").forEach((btn) => {
     document.querySelectorAll(".tab").forEach((b) => b.classList.toggle("active", b === btn));
     document.querySelectorAll(".panel").forEach((p) => { p.hidden = p.id !== `tab-${btn.dataset.tab}`; });
     clearMessage();
+    loadAnswerBadge();
     $("dept-panel").hidden = true;
     if (btn.dataset.tab === "ask") loadScope();
     if (btn.dataset.tab === "manuals") loadManuals();
@@ -194,6 +195,7 @@ function showApp(user) {
   loadReviewAlerts();
   loadApprovalBadge();
   loadConflictBadge();
+  loadAnswerBadge();
 }
 
 // 見直し期限が切れている・近いマニュアルを、管理者にだけ知らせる。
@@ -357,10 +359,64 @@ $("esc-form").addEventListener("submit", async (e) => {
     });
     $("esc-form").hidden = true;
     $("esc-done").hidden = false;
-    $("esc-done").textContent = r.sent ? "担当者へ送りました。返事は担当者から直接届きます。"
+    $("esc-done").textContent = r.sent ? "担当者へ送りました。回答が届くと「質問履歴」に表示されます。"
       : "記録しましたが、通知が担当者に届いていない可能性があります。お急ぎのときは、直接連絡してください。";
   } catch (err) { showMessage(err.message, true); } finally { btn.disabled = false; }
 });
+
+// 自分に届いた、まだ開いていない担当者の回答の件数を「質問履歴」タブに出す。
+async function loadAnswerBadge() {
+  try {
+    const n = (await api("/api/escalations/unread")).count;
+    const b = $("answer-badge");
+    b.textContent = String(n);
+    b.hidden = !n;
+  } catch (_) { /* 件数が出せなくても画面は使える */ }
+}
+
+// 転送1件の回答欄(管理者)。回答済みなら書き直せる。
+function escalationAnswerCell(r) {
+  const td = el("td", "esc-answer");
+  if (r.answer) {
+    td.append(el("div", "esc-text", r.answer),
+      el("div", "meta", `${r.answered_by || ""} ${r.answered_at || ""}・${r.seen_at ? "質問者が確認済み" : "質問者は未確認"}`),
+      faqButton(r.question, r.answer));
+  }
+  if (!r.deliverable) {
+    td.append(el("div", "meta", "質問者が履歴を削除したため、画面では回答を届けられません。"));
+    return td;
+  }
+  const open = el("button", r.answer ? "plain-btn" : "", r.answer ? "回答を直す" : "回答する");
+  open.type = "button";
+  const form = el("form");
+  form.hidden = true;
+  const text = el("textarea");
+  text.rows = 4;
+  text.maxLength = 2000;
+  text.required = true;
+  text.value = r.answer;
+  text.setAttribute("aria-label", "質問者への回答");
+  const send = el("button", "", "質問者に返す");
+  send.type = "submit";
+  const cancel = el("button", "plain-btn", "やめる");
+  cancel.type = "button";
+  open.addEventListener("click", () => { open.hidden = true; form.hidden = false; text.focus(); });
+  cancel.addEventListener("click", () => { open.hidden = false; form.hidden = true; text.value = r.answer; });
+  form.addEventListener("submit", async (e) => {
+    e.preventDefault();
+    send.disabled = true;
+    try {
+      await api(`/api/escalations/${r.id}/answer`, {
+        method: "PUT", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ answer: text.value }),
+      });
+      await loadEscalations();
+      showMessage("回答を返しました。「状態」を「対応済み」にすると、内容を確認できます。");
+    } catch (err) { showMessage(err.message, true); send.disabled = false; }
+  });
+  form.append(text, send, cancel);
+  td.append(open, form);
+  return td;
+}
 
 async function loadEscalations() {
   try {
@@ -375,9 +431,10 @@ async function loadEscalations() {
       tr.append(el("td", "", r.created_at), el("td", "", r.username), el("td", "", r.question), el("td", "", r.note || "—"),
         el("td", r.sent.length ? "" : "status-error", sendText),
         el("td", "", r.status === "open" ? "対応待ち" : `対応済み(${r.resolved_by || ""} ${r.resolved_at || ""})`));
+      tr.append(escalationAnswerCell(r));
       const td = el("td");
       if (r.status === "open") {
-        const b = el("button", "", "対応済みにする");
+        const b = el("button", "plain-btn", "回答せずに対応済み");
         b.type = "button";
         b.addEventListener("click", async () => {
           try { await api(`/api/escalations/${r.id}/resolve`, { method: "POST" }); loadEscalations(); }
@@ -866,6 +923,12 @@ async function loadHistory() {
       const meta = el("div", "meta", `${h.created_at}・出典${h.source_count}件`);
       if (h.approval_status === "pending") meta.append(el("span", "badge pending", "担当者が確認中"));
       if (h.approval_status === "rejected") meta.append(el("span", "badge rejected", "公開されませんでした"));
+      if (h.escalation_unread) {
+        const unread = el("span", "badge answered", "担当者から回答(未読)");
+        unread.dataset.unread = h.id;
+        meta.append(unread);
+      } else if (h.escalation_status === "answered") meta.append(el("span", "badge answered", "担当者が回答"));
+      else if (h.escalation_status === "open") meta.append(el("span", "badge pending", "担当者に確認中"));
       if (h.rating) meta.append(el("span", `badge ${h.rating}`, h.rating === "good" ? "役に立った" : "役に立たなかった"));
       main.append(q, meta);
       const del = el("button", "danger", "削除");
@@ -897,9 +960,30 @@ async function showHistory(id) {
     renderSources($("detail-sources"), d.sources);
     if (d.approval_status === "pending" || d.approval_status === "rejected") $("detail-rating").replaceChildren();
     else renderRating($("detail-rating"), d.id, d.rating, loadHistoryKeepDetail);
+    renderDetailEscalations(d.escalations || []);
+    if ((d.escalations || []).some((x) => x.answer)) markAnswerRead(id);
     $("history-detail").hidden = false;
     $("history-detail").scrollIntoView({ behavior: "smooth" });
   } catch (err) { showMessage(err.message, true); }
+}
+
+function renderDetailEscalations(list) {
+  const box = $("detail-escalations");
+  box.replaceChildren();
+  box.hidden = !list.length;
+  if (list.length) box.append(el("h3", "", "担当者への転送"));
+  for (const x of list) {
+    box.append(el("p", "meta", `${x.created_at} に転送${x.note ? `・補足: ${x.note}` : ""}`));
+    if (x.answer) box.append(el("div", "answer", x.answer), el("p", "meta", `担当者の回答(${x.answered_at})`));
+    else box.append(el("p", "hint", x.status === "open" ? "担当者の回答を待っています。" : "担当者が対応済みにしました(画面での回答はありません)。"));
+  }
+}
+
+// 回答を開いたら、一覧の「未読」表示と未読の件数を更新する(一覧は読み直さず、詳細を開いたままにする)。
+function markAnswerRead(id) {
+  const badge = document.querySelector(`[data-unread="${id}"]`);
+  if (badge) { badge.textContent = "担当者が回答"; delete badge.dataset.unread; }
+  loadAnswerBadge();
 }
 
 // ---- 回答の評価の集計(管理者のみ) ----
@@ -1399,7 +1483,7 @@ const AUDIT_LABELS = {
   department_create: "部署の追加", department_rename: "部署名の変更", department_delete: "部署の削除", manual_import: "自動取り込み", faq_create: "FAQの追加", faq_update: "FAQの変更", faq_delete: "FAQの削除", faq_enabled: "FAQの有効/無効", faq_suggest_dismiss: "FAQ候補の除外", faq_suggest_restore: "FAQ候補を戻す",
   manual_review_done: "マニュアルの見直し完了", manual_draft: "マニュアルの下書きを作成", unanswered_resolve: "回答できなかった質問を対応済みに", unanswered_restore: "回答できなかった質問を一覧に戻す",
   eval_case_add: "評価データの追加", eval_case_approve: "評価データの採用", eval_case_reject: "評価データの不採用", eval_case_delete: "評価データの削除", eval_run: "検索精度のチェック", eval_baseline: "検索精度の基準値の更新",
-  escalate: "担当者へ質問を転送", escalate_resolve: "転送した質問を対応済みに",
+  escalate: "担当者へ質問を転送", escalate_resolve: "転送した質問を対応済みに", escalate_answer: "転送した質問に回答",
   ask: "質問", manual_view: "マニュアルを開く・ダウンロード", manual_version_download: "古い版のダウンロード", manual_diff: "版の差分を見る", manual_requires_approval: "要承認の設定の変更", answer_approve: "回答を承認", answer_reject: "回答を却下", weekly_report: "週次レポートの送信",
   conflict_scan: "マニュアルの矛盾・重複の検査", conflict_dismiss: "矛盾・重複を問題なしに", conflict_reopen: "矛盾・重複を未対応に戻す",
   account_locked: "アカウントのロック(失敗の連続)", user_unlock: "ロック解除(管理者)", user_disable: "ユーザー停止", user_enable: "ユーザー再開", backup: "バックアップの作成", backup_auto: "自動バックアップ", backup_verify: "バックアップの検査",

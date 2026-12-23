@@ -1,4 +1,4 @@
-"""担当者への転送。転送は誰でもできる(自分の質問のみ)。一覧と対応済みは管理者だけ。"""
+"""担当者への転送。転送は誰でもできる(自分の質問のみ)。一覧・回答・対応済みは管理者だけ。"""
 from fastapi import APIRouter, Depends, HTTPException, Query, Request
 from pydantic import BaseModel, Field
 
@@ -14,6 +14,10 @@ class EscalateIn(BaseModel):
     note: str = Field("", max_length=escalation_service.MAX_NOTE)
 
 
+class AnswerIn(BaseModel):
+    answer: str = Field(..., max_length=escalation_service.MAX_ANSWER)
+
+
 def _http(e: EscalationError) -> HTTPException:
     return HTTPException(status_code=e.status_code, detail=str(e))
 
@@ -22,6 +26,12 @@ def _http(e: EscalationError) -> HTTPException:
 def status(user: dict = Depends(get_current_user)):
     """転送が使えるか(画面のボタンを出すかどうか)。"""
     return {"enabled": escalation_service.enabled()}
+
+
+@router.get("/unread")
+def unread(user: dict = Depends(get_current_user)):
+    """自分に届いた、まだ開いていない担当者の回答の件数。"""
+    return {"count": escalation_service.unread_count(user["id"])}
 
 
 @router.post("", status_code=201)
@@ -39,6 +49,16 @@ def create(body: EscalateIn, request: Request, user: dict = Depends(get_current_
 @router.get("", dependencies=[Depends(require_admin)])
 def list_escalations(status: str | None = Query(None, pattern="^(open|done)$")):
     return escalation_service.list_all(status)
+
+
+@router.put("/{escalation_id}/answer")
+def answer(escalation_id: int, body: AnswerIn, request: Request, admin: dict = Depends(require_admin)):
+    try:
+        r = escalation_service.answer(escalation_id, admin, body.answer)
+    except EscalationError as e:
+        raise _http(e)
+    audit_service.record("escalate_answer", request, user=admin, detail=f"#{escalation_id} {r['username']} へ回答")
+    return r
 
 
 @router.post("/{escalation_id}/resolve")
