@@ -19,7 +19,7 @@ def chat(env, monkeypatch):  # noqa: F811
     monkeypatch.setattr(s, "teams_app_password", "")
     sent = []
     monkeypatch.setattr(asker_notify_service, "_run_background", lambda fn: fn())
-    monkeypatch.setattr(slack_service, "post_message", lambda ch, text, thread_ts=None: sent.append((ch, thread_ts, text)))
+    monkeypatch.setattr(slack_service, "post_message", lambda ch, text, thread_ts=None, blocks=None: sent.append((ch, thread_ts, text)))
     monkeypatch.setattr(slack_service, "find_user_by_email", lambda email: "U-" + email.split("@")[0])
     monkeypatch.setattr(teams_service, "post_reply", lambda ref, text: sent.append(("reply", ref["conversation"]["id"], text)))
     monkeypatch.setattr(teams_service, "send_message", lambda ref, text: sent.append(("new", ref["conversation"]["id"], text)))

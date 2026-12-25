@@ -29,7 +29,8 @@ def env(tmp_path, monkeypatch):
         c.execute("INSERT INTO manuals(id, user_id, filename, stored_path, file_type, status) VALUES (1,1,'rule.pdf','x','pdf','ready')")
     vector_store.add_chunks(1, 1, ["有給休暇は入社6か月後から。"], [[1.0, 0.0]], [{"filename": "rule.pdf", "page": 3}])
     posted, emails = [], {"U1": "taro@example.com"}
-    monkeypatch.setattr(slack_service, "post_message", lambda ch, text, thread_ts=None: posted.append((ch, text, thread_ts)))
+    monkeypatch.setattr(slack_service, "post_message",
+                        lambda ch, text, thread_ts=None, blocks=None: posted.append((ch, text, thread_ts)))
     monkeypatch.setattr(slack_service, "fetch_email", lambda uid: emails.get(uid))
     admin = make_client()
     yield admin, posted, emails

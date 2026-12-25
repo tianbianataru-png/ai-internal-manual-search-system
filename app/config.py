@@ -59,6 +59,7 @@ class Settings(BaseSettings):
     # Slack連携: ボットのトークンと署名シークレットの両方を設定すると有効になる(空なら無効)
     slack_bot_token: str = ""  # xoxb- で始まるBot User OAuth Token
     slack_signing_secret: str = ""
+    slack_buttons_enabled: bool = True  # 回答に評価・「担当者に聞く」のボタンを付ける(Slack側でInteractivityの設定が必要)
 
     # Teams連携: ボットのアプリID(Microsoft App ID)とクライアントシークレットの両方を設定すると有効になる(空なら無効)
     teams_app_id: str = ""
