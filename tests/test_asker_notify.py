@@ -3,7 +3,8 @@ import pytest
 
 from app.config import get_settings
 from app.db import database
-from app.services import asker_notify_service, auth_service, department_service, slack_service, teams_service, thread_service
+from app.services import (asker_notify_service, auth_service, department_service, slack_action_service, slack_service,
+                          teams_service, thread_service)
 from tests.helpers import make_client
 from tests.test_approval import _ask, _setup, env  # noqa: F401  同じ環境(AIは模擬)を使う
 
@@ -170,3 +171,38 @@ def test_can_be_turned_off(chat, monkeypatch):
     _setup(admin)
     _approve(admin, _ask(user)["id"])
     assert chat == []
+
+
+# ---- 承認の通知のボタン ----
+def _capture_blocks(monkeypatch):
+    blocks = []
+    monkeypatch.setattr(slack_service, "post_message", lambda ch, text, thread_ts=None, blocks=None, _sink=blocks: _sink.append(blocks))
+    return blocks
+
+
+@pytest.mark.parametrize("private_route", [True, False])
+def test_approved_notice_has_buttons(chat, monkeypatch, private_route):
+    blocks = _capture_blocks(monkeypatch)
+    admin, user, uid = _users()
+    _setup(admin)
+    hid = _ask(user)["id"] if private_route else _slack_ask(uid)  # 本人あて / 元のスレッド
+    _approve(admin, hid)
+    actions = blocks[0][-1]["elements"]
+    assert [b["action_id"] for b in actions][:2] == ["answer_good", "answer_bad"] and actions[0]["value"] == str(hid)
+
+
+def test_rejected_or_hidden_notice_has_no_buttons(chat, monkeypatch):
+    blocks = _capture_blocks(monkeypatch)
+    admin, _, uid = _users()
+    m = _setup(admin)
+    rejected, hidden = _slack_ask(uid), _slack_ask(uid)
+    assert admin.post(f"/api/approvals/{rejected}/reject", json={"comment": "古いです"}).status_code == 200
+    dept = admin.post("/api/departments", json={"name": "経理部"}).json()["id"]
+    department_service.set_manual_departments(m["id"], [dept])
+    _approve(admin, hidden)
+    assert blocks == [None, None]
+
+
+def test_long_text_is_split_into_sections():
+    blocks = slack_action_service.answer_blocks("あ" * 3100, {"id": 1})
+    assert [len(b["text"]["text"]) for b in blocks[:-1]] == [3000, 100] and blocks[-1]["type"] == "actions"

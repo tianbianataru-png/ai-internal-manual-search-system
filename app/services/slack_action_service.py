@@ -18,6 +18,7 @@ logger = logging.getLogger(__name__)
 
 RATE_GOOD, RATE_BAD, ESCALATE = "answer_good", "answer_bad", "answer_escalate"
 RESPONSE_URL_PREFIX = "https://hooks.slack.com/"
+MAX_SECTION_CHARS = 3000  # Slackの1ブロックに入る文字数の上限(超えると投稿が失敗する)
 
 MSG_NOT_OWNER = "このボタンを使えるのは、質問した本人だけです。"
 MSG_UNLINKED = "あなたのSlackのメールアドレスが、このシステムのユーザーに登録されていないため操作できません。"
@@ -44,8 +45,10 @@ def answer_blocks(text: str, result: dict) -> list[dict] | None:
                    "confirm": {"type": "plain_text", "text": "送る"},
                    "deny": {"type": "plain_text", "text": "やめる"}}
         buttons.append(_button("担当者に聞く", ESCALATE, history_id, confirm))
-    return [{"type": "section", "text": {"type": "mrkdwn", "text": text}},
-            {"type": "actions", "elements": buttons}]
+    # 承認の通知は見出しの分だけ長くなるので、上限を超える場合は分ける
+    sections = [{"type": "section", "text": {"type": "mrkdwn", "text": text[i:i + MAX_SECTION_CHARS]}}
+                for i in range(0, len(text), MAX_SECTION_CHARS)]
+    return [*sections, {"type": "actions", "elements": buttons}]
 
 
 def _respond(response_url: str, text: str, thread_ts: str | None) -> None:

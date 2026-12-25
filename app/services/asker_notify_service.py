@@ -12,7 +12,8 @@ import threading
 
 from app.config import get_settings
 from app.db.database import get_connection
-from app.services import audit_service, department_service, manual_service, slack_service, teams_service
+from app.services import (audit_service, department_service, manual_service, slack_action_service, slack_service,
+                          teams_service)
 
 logger = logging.getLogger(__name__)
 
@@ -104,11 +105,18 @@ def _body(kind: str, head: str, result: dict) -> str:
     return head + ("\n\n" if kind == "teams" else "\n") + service.format_reply(result)
 
 
+def _post_slack(channel: str, head: str, result: dict, thread_ts: str | None = None) -> None:
+    """Slackへ投稿する。公開できた回答(result に id がある)には、評価などのボタンを付ける。"""
+    text = _body("slack", head, result)
+    slack_service.post_message(channel, text, thread_ts=thread_ts,
+                               blocks=slack_action_service.answer_blocks(text, result))
+
+
 def _send_origin(origin: dict, head: str, result: dict) -> str | None:
     """元のスレッド(会話)へ送る。送れたら送り先の名前、その連携が無効なら None。"""
     kind, data = origin["kind"], origin["data"]
     if kind == "slack" and slack_service.enabled():
-        slack_service.post_message(data["channel"], _body(kind, head, result), thread_ts=data["thread_ts"])
+        _post_slack(data["channel"], head, result, thread_ts=data["thread_ts"])
         return "Slack(元のスレッド)"
     if kind == "teams" and teams_service.enabled():
         teams_service.post_reply(data, _body(kind, head, result))
@@ -124,7 +132,7 @@ def _send_direct(user, head: str, result: dict) -> str | None:
         except Exception:  # noqa: BLE001  Slackにいない人など。Teamsを試す
             logger.warning("Slackの利用者を調べられませんでした", exc_info=True)
         else:
-            slack_service.post_message(slack_user, _body("slack", head, result))
+            _post_slack(slack_user, head, result)
             return "Slack(本人あて)"
     if teams_service.enabled():
         with get_connection() as conn:
@@ -151,7 +159,8 @@ def _send_approval(history_id: int, admin: dict) -> None:
         sources = [s for s in json.loads(history["sources"]) if isinstance(s, dict)]
         if _can_see(user["id"], sources):
             head = f"担当者が内容を確認し、回答を公開しました。\n{question}"
-            result = {"answer": history["answer"], "sources": sources, "stale": manual_service.stale_warnings(sources)}
+            result = {"id": history_id, "answer": history["answer"], "sources": sources,
+                      "stale": manual_service.stale_warnings(sources)}
         else:
             head = f"担当者の確認が終わりました。\n{question}"
             result = {"answer": "閲覧できる範囲が変わったため、回答はここに表示できません。「質問履歴」で確認してください。"}
