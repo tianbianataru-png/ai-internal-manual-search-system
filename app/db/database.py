@@ -251,6 +251,19 @@ CREATE TABLE IF NOT EXISTS manual_conflicts (
 );
 CREATE INDEX IF NOT EXISTS idx_conflicts_status ON manual_conflicts(status, kind);
 
+-- 承認の結果・担当者の回答を知らせるための送り先。Slack/Teamsで聞いた質問は、元のスレッド(会話)を覚えておく
+CREATE TABLE IF NOT EXISTS notify_origins (
+    history_id INTEGER PRIMARY KEY REFERENCES chat_history(id) ON DELETE CASCADE,
+    kind       TEXT NOT NULL,     -- slack / teams
+    private    INTEGER NOT NULL,  -- 1=本人との1対1の会話
+    data       TEXT NOT NULL      -- 送り先(JSON)
+);
+-- Teamsは、本人がボットと1対1で話したときの会話を覚えておかないと、こちらから送れない
+CREATE TABLE IF NOT EXISTS teams_personal_refs (
+    user_id INTEGER PRIMARY KEY REFERENCES users(id) ON DELETE CASCADE,
+    data    TEXT NOT NULL
+);
+
 CREATE TABLE IF NOT EXISTS app_state (
     key   TEXT PRIMARY KEY,
     value TEXT NOT NULL

@@ -87,6 +87,11 @@ def post_message(channel: str, text: str, thread_ts: str | None = None) -> None:
     _call("chat.postMessage", payload=payload)
 
 
+def find_user_by_email(email: str) -> str:
+    """メールアドレスからSlackのユーザーIDを調べる(本人あての通知に使う。users:read.email の権限が必要)。"""
+    return _call("users.lookupByEmail", {"email": email})["user"]["id"]
+
+
 # ---- 質問の取り出し・回答の整形 ----
 _MENTION = re.compile(r"<@[A-Z0-9]+(?:\|[^>]*)?>")
 
@@ -128,7 +133,7 @@ def format_reply(result: dict) -> str:
     return text
 
 
-def answer_for(slack_user_id: str, text: str, thread_key: str | None = None) -> str:
+def answer_for(slack_user_id: str, text: str, thread_key: str | None = None, on_result=None) -> str:
     """Slackの発言1件に対する返信文を作る(本人確認 → 質問 → 整形)。例外は出さず、利用者向けの文を返す。"""
     question = extract_question(text)
     if not question:
@@ -144,7 +149,10 @@ def answer_for(slack_user_id: str, text: str, thread_key: str | None = None) -> 
     if user is None:
         return MSG_UNLINKED
     try:
-        return format_reply(thread_service.ask(question, user["id"], thread_key))
+        result = thread_service.ask(question, user["id"], thread_key)
+        if on_result:
+            on_result(result)
+        return format_reply(result)
     except qa_service.QuestionError as e:
         return str(e)
     except (qa_service.ChatError, EmbeddingError) as e:
@@ -188,7 +196,9 @@ def handle_event(payload: dict) -> None:
         if not _first_time(f"{channel}:{ts}"):  # app_mention と message が同じ発言で2回届く場合にも効く
             return
         thread_ts = event.get("thread_ts") or ts  # 返信先のスレッド。同じスレッドでの質問は「会話の続き」になる
-        reply = answer_for(user_id, event.get("text", ""), f"slack:{channel}:{thread_ts}")
+        from app.services import asker_notify_service  # 循環import回避
+        reply = answer_for(user_id, event.get("text", ""), f"slack:{channel}:{thread_ts}",
+                           on_result=lambda r: asker_notify_service.remember_slack(r["id"], channel, thread_ts, is_dm))
         post_message(channel, reply, thread_ts=thread_ts)
     except Exception:
         logger.exception("Slackのイベント処理に失敗")

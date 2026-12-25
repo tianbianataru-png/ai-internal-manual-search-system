@@ -204,3 +204,11 @@ def test_follow_up_in_same_conversation_uses_previous_turn(env, monkeypatch):
     other["conversation"] = {"id": "19:other@thread.tacv2"}
     _post(admin, other)
     assert seen[0] == [] and [h["question"] for h in seen[1]] == ["有給はいつから?"] and seen[2] == []
+
+
+def test_where_the_question_was_asked_is_remembered(env):
+    admin = env[0]
+    _link(admin)
+    _post(admin, _activity())
+    with database.get_connection() as c:
+        assert c.execute("SELECT kind FROM notify_origins").fetchone()["kind"] == "teams"

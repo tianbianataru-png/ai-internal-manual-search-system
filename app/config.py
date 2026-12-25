@@ -65,6 +65,9 @@ class Settings(BaseSettings):
     teams_app_password: str = ""
     teams_tenant_id: str = ""  # ボットを作ったMicrosoft Entra(Azure AD)のテナントID(単一テナントのボットで必須)
 
+    # 承認の結果・担当者の回答を、質問した本人にSlack/Teamsで知らせる(Slack連携かTeams連携が有効な場合のみ)
+    asker_notify_enabled: bool = True
+
     # 見直し期限の通知: Slack / Teams の受信Webhook URL(https://…)を設定すると、期限切れ・もうすぐ期限のマニュアルを定期的に知らせる(空なら無効)
     review_notify_slack_webhook_url: str = ""
     review_notify_teams_webhook_url: str = ""

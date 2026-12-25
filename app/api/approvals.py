@@ -3,7 +3,7 @@ from fastapi import APIRouter, Depends, HTTPException, Query, Request
 from pydantic import BaseModel, Field
 
 from app.api.deps import require_admin
-from app.services import approval_service, audit_service
+from app.services import approval_service, asker_notify_service, audit_service
 from app.services.approval_service import ApprovalError
 
 router = APIRouter(prefix="/api/approvals", tags=["approvals"])
@@ -34,6 +34,7 @@ def approve(history_id: int, body: DecisionIn, request: Request, admin: dict = D
     except ApprovalError as e:
         raise _http(e)
     audit_service.record("answer_approve", request, user=admin, detail=f"質問: {item['question'][:60]}({item['username']})")
+    asker_notify_service.approval_decided(history_id, admin)
     return item
 
 
@@ -44,4 +45,5 @@ def reject(history_id: int, body: DecisionIn, request: Request, admin: dict = De
     except ApprovalError as e:
         raise _http(e)
     audit_service.record("answer_reject", request, user=admin, detail=f"質問: {item['question'][:60]}({item['username']})")
+    asker_notify_service.approval_decided(history_id, admin)
     return item

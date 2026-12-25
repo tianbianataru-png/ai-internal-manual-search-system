@@ -3,7 +3,7 @@ from fastapi import APIRouter, Depends, HTTPException, Query, Request
 from pydantic import BaseModel, Field
 
 from app.api.deps import get_current_user, require_admin
-from app.services import audit_service, escalation_service
+from app.services import asker_notify_service, audit_service, escalation_service
 from app.services.escalation_service import EscalationError
 
 router = APIRouter(prefix="/api/escalations", tags=["escalations"])
@@ -58,6 +58,7 @@ def answer(escalation_id: int, body: AnswerIn, request: Request, admin: dict = D
     except EscalationError as e:
         raise _http(e)
     audit_service.record("escalate_answer", request, user=admin, detail=f"#{escalation_id} {r['username']} へ回答")
+    asker_notify_service.escalation_answered(escalation_id, admin)
     return r
 
 

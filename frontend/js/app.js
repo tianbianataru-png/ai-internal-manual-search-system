@@ -1483,7 +1483,7 @@ const AUDIT_LABELS = {
   department_create: "部署の追加", department_rename: "部署名の変更", department_delete: "部署の削除", manual_import: "自動取り込み", faq_create: "FAQの追加", faq_update: "FAQの変更", faq_delete: "FAQの削除", faq_enabled: "FAQの有効/無効", faq_suggest_dismiss: "FAQ候補の除外", faq_suggest_restore: "FAQ候補を戻す",
   manual_review_done: "マニュアルの見直し完了", manual_draft: "マニュアルの下書きを作成", unanswered_resolve: "回答できなかった質問を対応済みに", unanswered_restore: "回答できなかった質問を一覧に戻す",
   eval_case_add: "評価データの追加", eval_case_approve: "評価データの採用", eval_case_reject: "評価データの不採用", eval_case_delete: "評価データの削除", eval_run: "検索精度のチェック", eval_baseline: "検索精度の基準値の更新",
-  escalate: "担当者へ質問を転送", escalate_resolve: "転送した質問を対応済みに", escalate_answer: "転送した質問に回答",
+  escalate: "担当者へ質問を転送", escalate_resolve: "転送した質問を対応済みに", escalate_answer: "転送した質問に回答", answer_notify: "質問者への通知",
   ask: "質問", manual_view: "マニュアルを開く・ダウンロード", manual_version_download: "古い版のダウンロード", manual_diff: "版の差分を見る", manual_requires_approval: "要承認の設定の変更", answer_approve: "回答を承認", answer_reject: "回答を却下", weekly_report: "週次レポートの送信",
   conflict_scan: "マニュアルの矛盾・重複の検査", conflict_dismiss: "矛盾・重複を問題なしに", conflict_reopen: "矛盾・重複を未対応に戻す",
   account_locked: "アカウントのロック(失敗の連続)", user_unlock: "ロック解除(管理者)", user_disable: "ユーザー停止", user_enable: "ユーザー再開", backup: "バックアップの作成", backup_auto: "自動バックアップ", backup_verify: "バックアップの検査",

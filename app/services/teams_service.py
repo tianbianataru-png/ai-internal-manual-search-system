@@ -151,6 +151,13 @@ def post_reply(activity: dict, text: str) -> None:
           "recipient": activity.get("from"), "replyToId": activity["id"]})
 
 
+def send_message(ref: dict, text: str) -> None:
+    """以前に受け取った会話(ref)へ、返信ではない新しいメッセージを投稿する。"""
+    _api("POST", ref["serviceUrl"], f"/v3/conversations/{_seg(ref['conversation']['id'])}/activities",
+         {"type": "message", "text": text, "textFormat": "markdown",
+          "from": ref.get("recipient"), "conversation": ref.get("conversation"), "recipient": ref.get("from")})
+
+
 # ---- 質問の取り出し・回答の整形 ----
 _AT_TAG = re.compile(r"<at>.*?</at>", re.DOTALL)
 
@@ -197,7 +204,10 @@ def answer_for(activity: dict) -> str:
     if user is None:
         return MSG_UNLINKED
     try:
-        return format_reply(thread_service.ask(question, user["id"], f"teams:{activity['conversation']['id']}"))
+        result = thread_service.ask(question, user["id"], f"teams:{activity['conversation']['id']}")
+        from app.services import asker_notify_service  # 循環import回避
+        asker_notify_service.remember_teams(result["id"], user["id"], activity)
+        return format_reply(result)
     except (qa_service.QuestionError, qa_service.ChatError, EmbeddingError) as e:
         return str(e)
     except Exception:

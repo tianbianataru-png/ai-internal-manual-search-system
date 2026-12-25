@@ -162,6 +162,15 @@ def test_department_restriction_applies_to_slack_user(env, monkeypatch):
     assert qa_service.NOT_FOUND in posted[0][1]
 
 
+def test_where_the_question_was_asked_is_remembered(env):
+    admin, _, _ = env
+    _link(admin)
+    _post(admin, _mention())
+    with database.get_connection() as c:
+        row = c.execute("SELECT kind, private, data FROM notify_origins").fetchone()
+    assert (row["kind"], row["private"]) == ("slack", 0) and json.loads(row["data"]) == {"channel": "C1", "thread_ts": "1.1"}
+
+
 # ---- 重複・ループ防止 ----
 def test_duplicate_and_retry_are_ignored(env):
     admin, posted, _ = env
